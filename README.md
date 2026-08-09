@@ -174,6 +174,18 @@ shapes **inexpressible**:
 | A loop that can never end | a mandatory positive `Fuel` bound (`E-FUEL`) makes every machine total — once fuel hits 0 it stops gating. A machine with no reachable terminal is *not* rejected (a standing guard wants exactly that); it compiles with a loud `W-HALT` warning, since fuel already guarantees it stops |
 | A hook crash bricking the session | `runtime.SafeDispatch` recovers and fails open (exit 0, no output) |
 
+One comparison worth being explicit about, since `Inject` sits right next to
+`Block` in the same effect list: a native Claude Code permission prompt, a
+well-placed reminder (onsetter's own kind), and `stull`'s own `Inject` all
+still route the decision through the model at the exact moment it might get it
+wrong — asking the agent to notice and refuse is asking the same unreliable
+link that produced the risk in the first place. `Block` doesn't ask. The guard
+that fires it is deterministic Go evaluated before the transition, so there's
+no point in that path where the model's judgment is what decides. That's the
+actual case for reaching for a guarded `Block` over any of the alternatives
+above, `Inject` included — not a stronger version of the same idea, a
+different kind of thing.
+
 ## Mapping to prior art
 
 `stull` is the type system over primitives that already exist separately:
