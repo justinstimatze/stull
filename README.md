@@ -43,8 +43,9 @@ stull sim     review-loop    # play the whole loop out on scripted answers — n
 stull compile review-loop    # emit the settings.json hooks
 ```
 
-Adding a step is one more transition, not another hand-wired script — and `check`
-proves the machine sound before you ship it. (Full source: `examples/reviewloop`,
+A hand-wired script would need a new file; here, adding a step is one more
+transition in the same machine, and `check` proves it's still sound before you
+ship it. (Full source: `examples/reviewloop`,
 run as
 `stull sim review-loop`; a pure-code guard with no LLM — "block `git add -A`
 every time" — is `examples/denyguard`, run as `stull sim deny-add-all`.)
@@ -107,8 +108,8 @@ call live-bound to the Anthropic Messages API.
 
 ## Glossary
 
-stull leans on a few load-bearing terms. Plain-language here; the formal version
-is in [docs/DESIGN.md](docs/DESIGN.md):
+stull leans on a few terms with precise, non-obvious meaning. Plain-language
+here; the formal version is in [docs/DESIGN.md](docs/DESIGN.md):
 
 - **machine** — a state machine: states, plus transitions between them that fire
   on a hook event.
@@ -161,8 +162,8 @@ machine takes its fail-safe path. (Generation-time confinement — constrained
 decoding so the model *can only* emit `L` — is the runtime's job; the Grammar is
 the parse-time backstop. See *What's stubbed*.)
 
-The load-bearing invariant: *an LLM output may never gate a transition without a
-deterministic check between it and the transition.* `stull` makes the unsafe
+The invariant the whole checker rests on: *an LLM output may never gate a
+transition without a deterministic check between it and the transition.* `stull` makes the unsafe
 shapes **inexpressible**:
 
 | Unsafe shape | How it is made impossible |
@@ -174,17 +175,15 @@ shapes **inexpressible**:
 | A loop that can never end | a mandatory positive `Fuel` bound (`E-FUEL`) makes every machine total — once fuel hits 0 it stops gating. A machine with no reachable terminal is *not* rejected (a standing guard wants exactly that); it compiles with a loud `W-HALT` warning, since fuel already guarantees it stops |
 | A hook crash bricking the session | `runtime.SafeDispatch` recovers and fails open (exit 0, no output) |
 
-One comparison worth being explicit about, since `Inject` sits right next to
-`Block` in the same effect list: a native Claude Code permission prompt, a
-well-placed reminder (onsetter's own kind), and `stull`'s own `Inject` all
-still route the decision through the model at the exact moment it might get it
-wrong — asking the agent to notice and refuse is asking the same unreliable
-link that produced the risk in the first place. `Block` doesn't ask. The guard
-that fires it is deterministic Go evaluated before the transition, so there's
-no point in that path where the model's judgment is what decides. That's the
-actual case for reaching for a guarded `Block` over any of the alternatives
-above, `Inject` included — not a stronger version of the same idea, a
-different kind of thing.
+`Inject` sits right next to `Block` in the same effect list, and shares its
+weakness with a native Claude Code permission prompt and a well-placed
+reminder (onsetter's own kind): all three still route the decision through the
+model at the moment it might get it wrong. Asking the agent to notice and
+refuse asks the same unreliable link that produced the risk. `Block` doesn't
+ask — the guard that fires it is deterministic Go, evaluated before the
+transition, so nothing in that path depends on the model's judgment. That's
+the case for a guarded `Block` over a permission prompt, a reminder, or
+`Inject` itself.
 
 ## Mapping to prior art
 
@@ -240,8 +239,9 @@ up before it writes. And `STULL_TRACE=1` makes a live `stull run` narrate each
 step to stderr — so a hand-run hook isn't a silent black box. None of these touch
 the hook protocol on stdout or change an exit code; the live path stays fail-open.
 
-`stull sim review-loop` shows the worked example converging, failing safe on
-invalid oracle output, and staying total under a stuck oracle:
+`stull sim review-loop` runs the worked example end to end: it converges, the
+invalid-oracle-output case fails safe, and fuel still runs out cleanly under a
+stuck oracle:
 
 ```
 scenario "converges"
@@ -361,7 +361,8 @@ or `sim` catches the misuse), but knowing them up front saves a round-trip:
   stull-defined local artifact — forwarding it onto a real bus (mcp-dispatch) is
   a separate adapter, deliberately not built until that on-disk contract is
   verified.
-- **The calibration tap is a substrate, not a closed loop.** `runtime.Calibrate`
+- **The calibration tap logs a joinable record; closing it onto ground truth is
+  someone else's job.** `runtime.Calibrate`
   (off by default; `cmd/stull run` installs `FileCalibrator`, fail-open, local
   JSONL) records two joinable halves per session+machine: the per-cell
   *prediction* (`term`/`wellformed`/`safe`) and the per-step *outcome* (the
@@ -380,8 +381,8 @@ loud `W-HALT` *warning*, not a hard error: fuel already guarantees the machine
 stops, and a standing guard legitimately has no natural terminal — stull's job is
 to make sure that shape can't pass *silently*, not to forbid it. What is **not**
 guaranteed — and cannot be — is the correctness of an individual cell's output.
-That is the irreducible stochastic part; stull's job is to contain it, not
-eliminate it.
+That is the irreducible stochastic part; stull fences it, and fencing it is as
+far as a checker can reach.
 
 ## Public surface & stability
 
