@@ -131,6 +131,11 @@ its own binary that imports `runtime.RunHook`).
 When debugging a live hook by hand, `STULL_TRACE=1 stull run --machine <name>`
 narrates each step to stderr (it cannot change the stdout protocol or exit code).
 
+[onsetter](https://github.com/justinstimatze/onsetter) points its
+always/never-in-a-`CLAUDE.md` ask block at this recipe — gated on
+`requires: stull` so it only fires on a machine where the binary actually
+resolves on `$PATH`.
+
 <!-- defn:begin -->
 ## Code Navigation and Editing
 

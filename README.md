@@ -396,11 +396,13 @@ these three packages. `runtime` is the execution seam (`SafeDispatch`,
 the dispatcher rather than shell out to `stull run`; treat its internals as less
 stable than the authoring surface above.
 
-**Stability:** stull is **pre-1.0 and untagged** — pin to a commit. The authoring
-surface above is the intended-stable contract and changes here will be
-deliberate and called out; everything else (runtime internals, the calibration
-record shape — versioned by `runtime.SchemaVersion`, the local inbox layout) may
-move without ceremony until a tagged 1.0.
+**Stability:** stull is **pre-1.0**, tagged `v0.1.0` — pin to the tag
+(`go get github.com/justinstimatze/stull@v0.1.0`, or the matching `require`
+line) rather than tracking `main`. The authoring surface above is the
+intended-stable contract and changes here will be deliberate and called out;
+everything else (runtime internals, the calibration record shape — versioned
+by `runtime.SchemaVersion`, the local inbox layout) may move without ceremony
+until a tagged 1.0.
 
 ## Design notes
 
