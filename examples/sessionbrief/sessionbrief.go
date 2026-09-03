@@ -60,6 +60,13 @@ func Machine() spec.Machine {
 	}
 }
 
+// mdFile is one *.md file found under dir, timestamped so brief can pick the
+// most recently modified few.
+type mdFile struct {
+	name    string
+	modTime time.Time
+}
+
 // brief reads dir and renders a short index: an index.md mention (if one
 // exists) plus the 3 most recently modified *.md titles. Fails safe to "" on
 // any error — an absent, unreadable, or empty directory degrades to a
@@ -69,12 +76,16 @@ func brief(dir string) string {
 	if err != nil {
 		return ""
 	}
-	var index string
-	type mdFile struct {
-		name    string
-		modTime time.Time
+	index, mds := collectMDFiles(entries)
+	if index == "" && len(mds) == 0 {
+		return ""
 	}
-	var mds []mdFile
+	return render(dir, index, recentFirst(mds))
+}
+
+// collectMDFiles splits a directory listing into an index.md name (if
+// present) and every other *.md file, timestamped.
+func collectMDFiles(entries []os.DirEntry) (index string, mds []mdFile) {
 	for _, e := range entries {
 		if e.IsDir() || !strings.HasSuffix(strings.ToLower(e.Name()), ".md") {
 			continue
@@ -89,14 +100,20 @@ func brief(dir string) string {
 		}
 		mds = append(mds, mdFile{name: e.Name(), modTime: info.ModTime()})
 	}
-	if index == "" && len(mds) == 0 {
-		return ""
-	}
+	return index, mds
+}
+
+// recentFirst sorts mds newest-first and caps it to the 3 most recent.
+func recentFirst(mds []mdFile) []mdFile {
 	sort.Slice(mds, func(i, j int) bool { return mds[i].modTime.After(mds[j].modTime) })
 	if len(mds) > 3 {
 		mds = mds[:3]
 	}
+	return mds
+}
 
+// render assembles the injected text and applies the byte bound.
+func render(dir, index string, mds []mdFile) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s/ is present.", dir)
 	if index != "" {

@@ -81,8 +81,11 @@ func TestToolResponseEmpty(t *testing.T) {
 		t.Fatal("nonempty stderr (a real error) must not match even with empty stdout")
 	}
 	// Nil-safe: missing/malformed tool_response never matches, never panics.
-	if empty(ctxWith(nil)) || empty(&Context{}) || empty(ctxWith(map[string]any{"tool_response": "not a map"})) {
-		t.Fatal("absent or malformed tool_response must not match")
+	if empty(ctxWith(nil)) || empty(&Context{}) {
+		t.Fatal("absent tool_response must not match")
+	}
+	if empty(ctxWith(map[string]any{"tool_response": "not a map"})) {
+		t.Fatal("malformed tool_response must not match")
 	}
 }
 

@@ -220,18 +220,20 @@ func cmdRun(args []string) int {
 		return 0
 	}
 	// The whole live-hook path is runtime.RunHook — the same one call a custom
-	// binary makes. model routes a cell to its judge: "exec" (replay-gate's
-	// convention) means a program is the oracle, anything else means
-	// AnthropicModel (fail-safe: no key / any error -> ""). Never baked into a
-	// Cell — the Model seam is a runtime.RunHook parameter by design (see
-	// runtime.Model), so this is additive routing, not a change to runtime/spec.
-	model := func(c spec.Cell, ctx *spec.Context) string {
-		if c.Model == "exec" {
-			return runtime.ExecModel(30*time.Second, 4000)(c, ctx)
-		}
-		return runtime.AnthropicModel(c, ctx)
+	// binary makes.
+	return runtime.RunHook(e.Machine(), dispatchModel)
+}
+
+// dispatchModel routes a cell to its judge: "exec" (replay-gate's convention)
+// means a program is the oracle, anything else means AnthropicModel
+// (fail-safe: no key / any error -> ""). Never baked into a Cell — the Model
+// seam is a runtime.RunHook parameter by design (see runtime.Model), so this
+// is additive routing, not a change to runtime/spec.
+func dispatchModel(c spec.Cell, ctx *spec.Context) string {
+	if c.Model == "exec" {
+		return runtime.ExecModel(30*time.Second, 4000)(c, ctx)
 	}
-	return runtime.RunHook(e.Machine(), model)
+	return runtime.AnthropicModel(c, ctx)
 }
 
 // cmdExplain dumps a machine's shape and soundness — `--json` for the machine-
