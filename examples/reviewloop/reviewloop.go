@@ -69,30 +69,15 @@ func Machine() spec.Machine {
 }
 
 // Scenarios are demo runs that show the machine converging, failing safe, and
-// staying total under a stuck oracle.
+// staying total under a stuck oracle — the canonical Stop-loop shape, see
+// sim.StopLoopScenarios (shared with replaygate, whose oracle is a program
+// instead of an LLM but proves the exact same three properties).
 func Scenarios() []sim.Scenario {
-	stop := func(n int) []map[string]any {
-		evs := make([]map[string]any, n)
-		for i := range evs {
-			evs[i] = sim.Ev(spec.Stop)
-		}
-		return evs
-	}
-	return []sim.Scenario{
-		{
-			Name:   "converges",
-			Events: stop(3),
-			Script: map[string][]string{"assess": {"incomplete", "incomplete", "complete"}},
-		},
-		{
-			Name:   "fail-safe (output outside the language)",
-			Events: stop(1),
-			Script: map[string][]string{"assess": {"i think it's basically done?"}},
-		},
-		{
-			Name:   "total under a stuck oracle (fuel bound)",
-			Events: stop(6),
-			Script: map[string][]string{"assess": {"incomplete"}},
-		},
-	}
+	return sim.StopLoopScenarios(sim.StopLoopSpec{
+		Cell:      "assess",
+		Pending:   []string{"incomplete", "incomplete"},
+		Done:      "complete",
+		Malformed: "i think it's basically done?",
+		Fuel:      4,
+	})
 }

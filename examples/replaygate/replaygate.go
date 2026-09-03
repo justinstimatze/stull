@@ -93,34 +93,22 @@ func Machine() spec.Machine {
 	}
 }
 
-// Scenarios mirror reviewloop's three-scenario shape for consistency:
-// converges, fails safe on unparseable exec output, and stays total under a
-// gate that never turns green. sim never shells out — Scenario.Script stubs
-// the raw ExecModel-encoded string directly, exactly as it stubs an LLM
-// completion for reviewloop's assess cell.
+// Scenarios use sim.StopLoopScenarios — the same shape reviewloop's
+// Scenarios() builds, since a program-backed Cell converges, fails safe, and
+// stays total exactly like an LLM-backed one. sim never shells out here:
+// Scenario.Script stubs the raw ExecModel-encoded string directly, exactly
+// as it stubs an LLM completion for reviewloop's assess cell.
 func Scenarios() []sim.Scenario {
-	stop := func(n int) []map[string]any {
-		evs := make([]map[string]any, n)
-		for i := range evs {
-			evs[i] = sim.Ev(spec.Stop)
-		}
-		return evs
-	}
-	return []sim.Scenario{
-		{
-			Name:   "converges once replay passes",
-			Events: stop(2),
-			Script: map[string][]string{"replay": {"1\nFAIL: TestFoo", "0\n"}},
+	return sim.StopLoopScenarios(sim.StopLoopSpec{
+		Cell:      "replay",
+		Pending:   []string{"1\nFAIL: TestFoo"},
+		Done:      "0\n",
+		Malformed: "garbage, no newline",
+		Fuel:      6,
+		Names: [3]string{
+			"converges once replay passes",
+			"fail-safe on unparseable exec output",
+			"total under a stuck failing gate (fuel bound)",
 		},
-		{
-			Name:   "fail-safe on unparseable exec output",
-			Events: stop(1),
-			Script: map[string][]string{"replay": {"garbage, no newline"}},
-		},
-		{
-			Name:   "total under a stuck failing gate (fuel bound)",
-			Events: stop(7),
-			Script: map[string][]string{"replay": {"1\nFAIL: TestFoo"}},
-		},
-	}
+	})
 }

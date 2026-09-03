@@ -58,6 +58,45 @@ func TestFailSafeOnInvalidOracle(t *testing.T) {
 	}
 }
 
+// StopLoopScenarios must reproduce exactly the three properties every
+// cell-gated Stop machine in this repo is built to demonstrate — it's shared
+// infrastructure now (reviewloop, replaygate), so it earns its own direct
+// test instead of only indirect coverage through those two.
+func TestStopLoopScenarios(t *testing.T) {
+	scs := sim.StopLoopScenarios(sim.StopLoopSpec{
+		Cell:      "assess",
+		Pending:   []string{"incomplete", "incomplete"},
+		Done:      "complete",
+		Malformed: "uhh maybe",
+		Fuel:      4,
+	})
+	if len(scs) != 3 {
+		t.Fatalf("want 3 scenarios, got %d", len(scs))
+	}
+	m := reviewloop.Machine()
+
+	steps, ctx := sim.Run(m, scs[0])
+	if want := []string{"block", "block", "inject"}; !eq(kinds(steps), want) {
+		t.Fatalf("converge kinds = %v, want %v", kinds(steps), want)
+	}
+	if ctx.State != "done" {
+		t.Fatalf("converge final state = %q, want done", ctx.State)
+	}
+
+	steps, ctx = sim.Run(m, scs[1])
+	if ctx.State != "done" || steps[0].Kind != "inject" {
+		t.Fatalf("fail-safe scenario should release to done via inject, got state=%q kind=%s", ctx.State, steps[0].Kind)
+	}
+
+	steps, _ = sim.Run(m, scs[2])
+	if got := len(steps); got != m.Fuel+1 {
+		t.Fatalf("stuck scenario should run Fuel+1 events, got %d events for fuel %d", got, m.Fuel)
+	}
+	if last := steps[len(steps)-1]; last.Kind == "block" {
+		t.Fatalf("a stuck oracle must not block forever; last step kind = %s", last.Kind)
+	}
+}
+
 func TestTotalUnderStuckOracle(t *testing.T) {
 	m := reviewloop.Machine() // fuel 4
 	evs := make([]map[string]any, 6)

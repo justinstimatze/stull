@@ -26,6 +26,71 @@ func Ev(t spec.Trigger) map[string]any {
 	return map[string]any{"hook_event_name": string(t), "session_id": "sim"}
 }
 
+// Stops builds n Stop events — the event list every cell-gated Stop-loop
+// scenario needs, regardless of what its oracle is.
+func Stops(n int) []map[string]any {
+	evs := make([]map[string]any, n)
+	for i := range evs {
+		evs[i] = Ev(spec.Stop)
+	}
+	return evs
+}
+
+// StopLoopSpec configures the three canonical Stop-loop demo scenarios shared
+// by every cell-gated Stop machine in this repo (reviewloop, replaygate):
+// converges, fails safe on a malformed cell answer, and stays total under an
+// oracle that never resolves.
+type StopLoopSpec struct {
+	Cell string // the gated cell's name
+
+	// Pending are scripted answers repeated while the loop should keep
+	// blocking, in order. The converge scenario scripts these then Done; the
+	// stuck scenario repeats Pending[0] for Fuel+1 events — exactly enough to
+	// observe the fuel-exhausted halt.
+	Pending   []string
+	Done      string // the answer that lets the loop converge
+	Malformed string // any answer outside the cell's language
+	Fuel      int    // the machine's own Fuel bound
+
+	// Names overrides the three default scenario names, in declaration order
+	// [converges, fail-safe, stuck]. A zero value keeps that slot's default —
+	// scenario names are documentation as much as test data, so a machine
+	// with its own flavor of "converges" isn't stuck with a generic one.
+	Names [3]string
+}
+
+// StopLoopScenarios builds the three scenarios StopLoopSpec describes.
+func StopLoopScenarios(s StopLoopSpec) []Scenario {
+	names := [3]string{
+		"converges",
+		"fail-safe (output outside the language)",
+		"total under a stuck oracle (fuel bound)",
+	}
+	for i, n := range s.Names {
+		if n != "" {
+			names[i] = n
+		}
+	}
+	converge := append(append([]string{}, s.Pending...), s.Done)
+	return []Scenario{
+		{
+			Name:   names[0],
+			Events: Stops(len(converge)),
+			Script: map[string][]string{s.Cell: converge},
+		},
+		{
+			Name:   names[1],
+			Events: Stops(1),
+			Script: map[string][]string{s.Cell: {s.Malformed}},
+		},
+		{
+			Name:   names[2],
+			Events: Stops(s.Fuel + 1),
+			Script: map[string][]string{s.Cell: {s.Pending[0]}},
+		},
+	}
+}
+
 // Step records one dispatched event for the trace.
 type Step struct {
 	Trigger    string
