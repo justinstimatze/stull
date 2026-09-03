@@ -417,6 +417,12 @@ everything else (runtime internals, the calibration record shape — versioned
 by `runtime.SchemaVersion`, the local inbox layout) may move without ceremony
 until a tagged 1.0.
 
+## Development
+
+`git config core.hooksPath hooks` once, after cloning, activates the tracked
+pre-commit hook — `make check` (gofmt, vet, test), plus a non-blocking
+CodeScene delta check when `cs` is on `PATH`.
+
 ## Design notes
 
 See [docs/DESIGN.md](docs/DESIGN.md) for the formal-oracle model, the
