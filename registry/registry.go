@@ -8,7 +8,10 @@ import (
 
 	"github.com/justinstimatze/stull/examples/denyguard"
 	"github.com/justinstimatze/stull/examples/hedgeverify"
+	"github.com/justinstimatze/stull/examples/replaygate"
 	"github.com/justinstimatze/stull/examples/reviewloop"
+	"github.com/justinstimatze/stull/examples/searchcheck"
+	"github.com/justinstimatze/stull/examples/sessionbrief"
 	"github.com/justinstimatze/stull/sim"
 	"github.com/justinstimatze/stull/spec"
 )
@@ -23,6 +26,9 @@ var machines = map[string]Entry{
 	"deny-add-all":       {Machine: denyguard.Machine, Scenarios: denyguard.Scenarios},
 	"hedge-verify":       {Machine: hedgeverify.Machine, Scenarios: hedgeverify.Scenarios},
 	"hedge-verify-smart": {Machine: hedgeverify.SmartMachine, Scenarios: hedgeverify.SmartScenarios},
+	"session-brief":      {Machine: sessionbrief.Machine, Scenarios: sessionbrief.Scenarios},
+	"search-check":       {Machine: searchcheck.Machine, Scenarios: searchcheck.Scenarios},
+	"replay-gate":        {Machine: replaygate.Machine, Scenarios: replaygate.Scenarios},
 }
 
 func Get(name string) (Entry, bool) {

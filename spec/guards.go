@@ -1,6 +1,9 @@
 package spec
 
-import "regexp"
+import (
+	"regexp"
+	"strings"
+)
 
 // Guard helpers for oracle-free machines. A standing guard (deny a command every
 // time it is attempted) needs no Cell at all — its decision is a deterministic
@@ -8,8 +11,9 @@ import "regexp"
 // JSON, so an emitter is a thin mapping instead of hand-written closures.
 //
 // They read spec.Context.Event, which mirrors the Claude Code hook payload
-// (tool_name, tool_input.command, ...). All are nil-safe and fail closed to
-// "no match", so a missing or oddly-shaped event simply does not fire the guard.
+// (tool_name, tool_input.command, tool_response.{stdout,stderr,exit_code}, ...).
+// All are nil-safe and fail closed to "no match", so a missing or oddly-shaped
+// event simply does not fire the guard.
 
 // ToolIs reports whether the event's tool_name equals name — e.g.
 // ToolIs("Bash"). Pair it with CommandMatches to scope a deny to one tool.
@@ -37,6 +41,25 @@ func And(preds ...func(*Context) bool) func(*Context) bool {
 			}
 		}
 		return true
+	}
+}
+
+// ToolResponseEmpty reports whether a PostToolUse event's tool_response carries
+// empty (or all-whitespace) stdout AND empty stderr — "ran, found nothing,"
+// not "errored." Exit-code conventions differ across the search tools this is
+// meant to gate (rg/grep exit 1 on a clean no-match; find/ls/fdfind exit 0
+// either way), so exit_code is not part of this check — stderr, which a real
+// error almost always populates, is the more portable "did this actually fail"
+// signal. A missing or oddly-shaped tool_response never matches.
+func ToolResponseEmpty() func(*Context) bool {
+	return func(c *Context) bool {
+		tr, ok := eventToolResponse(c)
+		if !ok {
+			return false
+		}
+		stdout, _ := tr["stdout"].(string)
+		stderr, _ := tr["stderr"].(string)
+		return strings.TrimSpace(stdout) == "" && strings.TrimSpace(stderr) == ""
 	}
 }
 
@@ -112,4 +135,12 @@ func eventCommand(c *Context) string {
 		return s
 	}
 	return ""
+}
+
+func eventToolResponse(c *Context) (map[string]any, bool) {
+	if c == nil || c.Event == nil {
+		return nil, false
+	}
+	tr, ok := c.Event["tool_response"].(map[string]any)
+	return tr, ok
 }

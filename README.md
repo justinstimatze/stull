@@ -91,6 +91,12 @@ The whole pattern is the runnable `ExampleCell_standaloneFence` in `spec` (~20
 lines). So stull is two things: a hook state-machine framework, **and** a
 standalone primitive to fence *any* LLM call to a formal language + safety check.
 
+A Cell's oracle doesn't have to be an LLM at all — `Cell.Check` takes a bare
+string and never asks how it was produced. `examples/replaygate` gates `Stop`
+on a subprocess's exit code (`make replay`, or any command you'd otherwise run
+by hand): the same `Grammar`/`Safety` pipeline, `runtime.ExecModel` standing in
+for `AnthropicModel` as the judge.
+
 ## How it maps to hybrid loops
 
 If you've seen **[hybrid loops](https://github.com/justinstimatze/hybrid)** — LLM

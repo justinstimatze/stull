@@ -134,7 +134,9 @@ narrates each step to stderr (it cannot change the stdout protocol or exit code)
 [onsetter](https://github.com/justinstimatze/onsetter) points its
 always/never-in-a-`CLAUDE.md` ask block at this recipe — gated on
 `requires: stull` so it only fires on a machine where the binary actually
-resolves on `$PATH`.
+resolves on `$PATH`. The split between the two: a rule whose false-positive
+cost is a sentence is an onsetter ask; a rule whose false-negative cost is a
+shipped regression is a stull guard.
 
 <!-- defn:begin -->
 ## Code Navigation and Editing

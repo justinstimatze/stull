@@ -23,12 +23,14 @@ import (
 	"path/filepath"
 	"runtime/debug"
 	"strings"
+	"time"
 
 	"github.com/justinstimatze/stull/check"
 	"github.com/justinstimatze/stull/compile"
 	"github.com/justinstimatze/stull/registry"
 	"github.com/justinstimatze/stull/runtime"
 	"github.com/justinstimatze/stull/sim"
+	"github.com/justinstimatze/stull/spec"
 )
 
 // version is overridden at release via -ldflags "-X main.version=$(git
@@ -218,8 +220,18 @@ func cmdRun(args []string) int {
 		return 0
 	}
 	// The whole live-hook path is runtime.RunHook — the same one call a custom
-	// binary makes. AnthropicModel is fail-safe (no key / any error -> "").
-	return runtime.RunHook(e.Machine(), runtime.AnthropicModel)
+	// binary makes. model routes a cell to its judge: "exec" (replay-gate's
+	// convention) means a program is the oracle, anything else means
+	// AnthropicModel (fail-safe: no key / any error -> ""). Never baked into a
+	// Cell — the Model seam is a runtime.RunHook parameter by design (see
+	// runtime.Model), so this is additive routing, not a change to runtime/spec.
+	model := func(c spec.Cell, ctx *spec.Context) string {
+		if c.Model == "exec" {
+			return runtime.ExecModel(30*time.Second, 4000)(c, ctx)
+		}
+		return runtime.AnthropicModel(c, ctx)
+	}
+	return runtime.RunHook(e.Machine(), model)
 }
 
 // cmdExplain dumps a machine's shape and soundness — `--json` for the machine-

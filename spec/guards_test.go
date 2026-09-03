@@ -63,6 +63,29 @@ func TestTermIs(t *testing.T) {
 	}
 }
 
+func TestToolResponseEmpty(t *testing.T) {
+	empty := ToolResponseEmpty()
+	toolResp := func(stdout, stderr string) *Context {
+		return ctxWith(map[string]any{"tool_response": map[string]any{"stdout": stdout, "stderr": stderr, "exit_code": float64(1)}})
+	}
+	if !empty(toolResp("", "")) {
+		t.Fatal("empty stdout and stderr should match, regardless of exit_code")
+	}
+	if !empty(toolResp("   \n", "")) {
+		t.Fatal("all-whitespace stdout should still count as empty")
+	}
+	if empty(toolResp("README.md:3:TODO\n", "")) {
+		t.Fatal("nonempty stdout must not match")
+	}
+	if empty(toolResp("", "grep: invalid option -- 'Z'\n")) {
+		t.Fatal("nonempty stderr (a real error) must not match even with empty stdout")
+	}
+	// Nil-safe: missing/malformed tool_response never matches, never panics.
+	if empty(ctxWith(nil)) || empty(&Context{}) || empty(ctxWith(map[string]any{"tool_response": "not a map"})) {
+		t.Fatal("absent or malformed tool_response must not match")
+	}
+}
+
 func TestAnd(t *testing.T) {
 	both := And(ToolIs("Bash"), CommandMatches(regexp.MustCompile(`rm -rf`)))
 	if !both(ctxWith(map[string]any{"tool_name": "Bash", "tool_input": map[string]any{"command": "rm -rf /"}})) {
