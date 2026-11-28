@@ -97,3 +97,29 @@ func TestMergeIsIdempotent(t *testing.T) {
 		t.Errorf("re-install duplicated the entry: Stop entries = %d, want 1", got)
 	}
 }
+
+func TestMergeRecognisesDemurrageWrappedHook(t *testing.T) {
+	for _, wrapped := range []string{
+		"/home/u/go/bin/demurrage run --sync -- 'bin run --machine tiny'",
+		"/home/u/go/bin/demurrage run --async -- 'bin run --machine tiny'",
+		"demurrage run -- 'bin run --machine tiny'",
+	} {
+		existing := map[string]any{"hooks": map[string]any{"Stop": []any{
+			map[string]any{"matcher": "*", "hooks": []any{map[string]any{"type": "command", "command": wrapped}}},
+		}}}
+		merged, added, err := MergeHooks(existing, tinyMachine(), "bin")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if added != 0 || len(stopEntries(merged)) != 1 {
+			t.Errorf("%q: added %d, Stop entries %d; a wrapped hook must count as installed", wrapped, added, len(stopEntries(merged)))
+		}
+	}
+	// A wrapper around a different command is not this machine.
+	other := map[string]any{"hooks": map[string]any{"Stop": []any{
+		map[string]any{"hooks": []any{map[string]any{"command": "/x/demurrage run --sync -- 'bin run --machine other'"}}},
+	}}}
+	if _, added, _ := MergeHooks(other, tinyMachine(), "bin"); added != 1 {
+		t.Errorf("a wrapped hook for another machine must not suppress the install: added %d", added)
+	}
+}

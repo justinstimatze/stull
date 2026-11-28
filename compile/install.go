@@ -2,6 +2,7 @@ package compile
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/justinstimatze/stull/spec"
 )
@@ -67,10 +68,34 @@ func hookCommandPresent(entries []any, command string) bool {
 			continue
 		}
 		for _, h := range hs {
-			if hm, ok := h.(map[string]any); ok && hm["command"] == command {
+			if hm, ok := h.(map[string]any); ok && hm["command"] == command || unwrapDemurrage(hm["command"]) == command {
 				return true
 			}
 		}
 	}
 	return false
+}
+
+// unwrapDemurrage returns the original command inside a demurrage wrapper,
+// "<path>/demurrage run [--async|--sync] -- '<command>'", and "" for anything
+// else. `demurrage install` rewrites every hook this way to log its cost, so
+// without this a wrapped machine reads as absent and install adds a second,
+// unwrapped copy that runs alongside it.
+func unwrapDemurrage(v any) string {
+	c, ok := v.(string)
+	if !ok {
+		return ""
+	}
+	exe, rest, ok := strings.Cut(c, " run ")
+	if !ok || !strings.HasSuffix(exe, "demurrage") {
+		return ""
+	}
+	for _, flag := range []string{"--async ", "--sync "} {
+		rest = strings.TrimPrefix(rest, flag)
+	}
+	rest, ok = strings.CutPrefix(rest, "-- '")
+	if !ok || !strings.HasSuffix(rest, "'") {
+		return ""
+	}
+	return strings.ReplaceAll(rest[:len(rest)-1], `'\''`, "'")
 }
