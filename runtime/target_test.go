@@ -96,6 +96,31 @@ func TestDecodeAntigravityRunCommand(t *testing.T) {
 	}
 }
 
+// Each captured file tool lands on Claude's name and field names.
+func TestDecodeAntigravityFileTools(t *testing.T) {
+	for file, want := range map[string]struct {
+		tool   string
+		fields []string
+	}{
+		"PreToolUse-read_file.json": {"Read", []string{"file_path"}},
+		"PreToolUse-edit_file.json": {"Edit", []string{"file_path", "old_string", "new_string"}},
+	} {
+		ev, err := Antigravity.Decode(loadAntigravity(t, file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ev["tool_name"] != want.tool {
+			t.Errorf("%s: tool_name %v, want %s", file, ev["tool_name"], want.tool)
+		}
+		in, _ := ev["tool_input"].(map[string]any)
+		for _, f := range want.fields {
+			if s, _ := in[f].(string); s == "" {
+				t.Errorf("%s: tool_input.%s empty in %v", file, f, in)
+			}
+		}
+	}
+}
+
 // Input typed into a running process (manage_task send_input) reaches a Bash
 // guard as a command; other manage_task actions keep their native name.
 func TestDecodeAntigravitySendInput(t *testing.T) {

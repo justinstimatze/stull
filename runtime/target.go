@@ -95,6 +95,8 @@ var antigravityTools = map[string]struct {
 	args map[string]string
 }{
 	"write_file":  {"Write", map[string]string{"Path": "file_path", "Content": "content"}},
+	"read_file":   {"Read", map[string]string{"Path": "file_path"}},
+	"edit_file":   {"Edit", map[string]string{"Path": "file_path", "Target": "old_string", "Replacement": "new_string"}},
 	"run_command": {"Bash", map[string]string{"CommandLine": "command"}},
 	// Text typed into a running process (a shell started by run_command) is
 	// manage_task with Action send_input, keyed here as "tool:Action". It maps

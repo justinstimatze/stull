@@ -15,3 +15,8 @@ model that asked for one shell command. Headless mode auto-denied the
 `PreToolUse-send_input.json` comes from a third run that started `cat` with
 `run_command` (allowed by a `--settings` rule for `command(cat)`) and sent it a
 line; the call is `manage_task` with `Action: send_input`.
+
+`PreToolUse-read_file.json` and `PreToolUse-edit_file.json` come from a fourth
+run that asked for a read, an edit, a listing, a search and a glob with file
+tools. Only the read and the edit produced calls: the model reported that no
+list, search or glob tool was declared headless.

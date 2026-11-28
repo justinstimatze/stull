@@ -1,0 +1,22 @@
+{
+  "artifactDirectoryPath": "/home/user/.gemini/antigravity-cli/brain/fbef7424-5230-4e81-804c-4fda07afabcd",
+  "conversationId": "fbef7424-5230-4e81-804c-4fda07afabcd",
+  "cwd": "/work/project",
+  "hookEventName": "PreToolUse",
+  "lastUserInput": "Do these steps with your file tools, not the shell, one tool call each: 1) read probe.txt; 2) edit probe.txt to replace the line beta with gamma; 3) list the files in the current directory; 4) search the directory's files for the text gamma; 5) find files whose name matches *.txt. Report what each step returned in one line.",
+  "modelName": "gemini-3.8-flash-low",
+  "stepIdx": 4,
+  "toolCall": {
+    "args": {
+      "Path": "/work/project/probe.txt",
+      "Replacement": "gamma",
+      "Target": "beta"
+    },
+    "id": "call_16107419719736862615",
+    "name": "edit_file"
+  },
+  "transcriptPath": "/home/user/.gemini/antigravity-cli/brain/fbef7424-5230-4e81-804c-4fda07afabcd/.system_generated/logs/transcript_full.jsonl",
+  "workspacePaths": [
+    "/work/project"
+  ]
+}

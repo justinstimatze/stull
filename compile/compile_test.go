@@ -139,7 +139,7 @@ func TestAntigravityWarnsOnUnmappedToolGuard(t *testing.T) {
 		t.Fatal(err)
 	}
 	joined := strings.Join(warns, "\n")
-	if len(warns) != 2 || !strings.Contains(joined, "maps only Bash, Write") || !strings.Contains(joined, "tool_input.pattern") {
+	if len(warns) != 2 || !strings.Contains(joined, "maps only Bash,") || strings.Contains(joined, "Grep;") || !strings.Contains(joined, "tool_input.pattern") {
 		t.Fatalf("want a tool_name warning and a tool_input.pattern warning, got %v", warns)
 	}
 	m.States[0].On[0].Guard.Reads = []string{"event.tool_input.file_path"}
