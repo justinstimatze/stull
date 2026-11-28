@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 	"sort"
 	"strings"
 
@@ -81,7 +82,7 @@ func AntigravityMapped() (tools []string, fields map[string]bool) {
 		}
 	}
 	sort.Strings(tools)
-	return tools, fields
+	return slices.Compact(tools), fields
 }
 
 // antigravityTools maps Antigravity tool names, and their PascalCase args, onto
@@ -95,6 +96,11 @@ var antigravityTools = map[string]struct {
 }{
 	"write_file":  {"Write", map[string]string{"Path": "file_path", "Content": "content"}},
 	"run_command": {"Bash", map[string]string{"CommandLine": "command"}},
+	// Text typed into a running process (a shell started by run_command) is
+	// manage_task with Action send_input, keyed here as "tool:Action". It maps
+	// onto Bash so a command guard has no side door; the cost is that input to
+	// a non-shell process is checked as a command too.
+	"manage_task:send_input": {"Bash", map[string]string{"Input": "command"}},
 }
 
 // Decode maps one harness payload onto the canonical event. The original
@@ -130,7 +136,11 @@ func decodeAntigravity(raw map[string]any) (map[string]any, error) {
 		name := asString(tc["name"])
 		args, _ := tc["args"].(map[string]any)
 		input := map[string]any{}
-		if m, ok := antigravityTools[name]; ok {
+		key := name
+		if a, ok := args["Action"].(string); ok && name == "manage_task" {
+			key = name + ":" + a
+		}
+		if m, ok := antigravityTools[key]; ok {
 			name = m.name
 			for k, v := range args {
 				if ck, ok := m.args[k]; ok {

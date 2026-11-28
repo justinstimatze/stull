@@ -117,9 +117,6 @@ func unmappedToolReads(state string, on spec.Trigger, reads []string) []string {
 		if r == "event.tool_name" {
 			out = append(out, fmt.Sprintf("%s on %s: guard reads event.tool_name, and antigravity maps only %s; a guard on any other tool never matches there", state, on, strings.Join(tools, ", ")))
 		}
-		if r == "event.tool_input.command" {
-			out = append(out, fmt.Sprintf("%s on %s: antigravity's send_input types into an already-open shell and is not mapped, so commands sent that way bypass this guard", state, on))
-		}
 		if f, ok := strings.CutPrefix(r, "event.tool_input."); ok && !fields[f] {
 			out = append(out, fmt.Sprintf("%s on %s: guard reads event.tool_input.%s, which no mapped antigravity tool carries; this guard never matches there", state, on, f))
 		}

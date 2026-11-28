@@ -146,11 +146,10 @@ func TestAntigravityWarnsOnUnmappedToolGuard(t *testing.T) {
 	if _, warns, _ := compile.AntigravityHooks(m, "stull"); len(warns) != 0 {
 		t.Fatalf("file_path is mapped; want no warning, got %v", warns)
 	}
-	// command is mapped from run_command, but send_input into a live shell is
-	// not, so a command guard still warns, once, naming the side door.
+	// command comes from run_command and from manage_task send_input.
 	m.States[0].On[0].Guard.Reads = []string{"event.tool_input.command"}
-	if _, warns, _ := compile.AntigravityHooks(m, "stull"); len(warns) != 1 || !strings.Contains(warns[0], "send_input") {
-		t.Fatalf("want one send_input warning, got %v", warns)
+	if _, warns, _ := compile.AntigravityHooks(m, "stull"); len(warns) != 0 {
+		t.Fatalf("command is mapped; want no warning, got %v", warns)
 	}
 }
 

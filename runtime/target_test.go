@@ -96,6 +96,23 @@ func TestDecodeAntigravityRunCommand(t *testing.T) {
 	}
 }
 
+// Input typed into a running process (manage_task send_input) reaches a Bash
+// guard as a command; other manage_task actions keep their native name.
+func TestDecodeAntigravitySendInput(t *testing.T) {
+	raw := loadAntigravity(t, "PreToolUse-send_input.json")
+	ev, err := Antigravity.Decode(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !spec.And(spec.ToolIs("Bash"), spec.CommandMatches(regexp.MustCompile(`^hookprobe`)))(&spec.Context{Event: ev}) {
+		t.Errorf("Bash guard missed send_input: tool_name %v tool_input %v", ev["tool_name"], ev["tool_input"])
+	}
+	raw["toolCall"].(map[string]any)["args"].(map[string]any)["Action"] = "kill"
+	if ev, _ := Antigravity.Decode(raw); ev["tool_name"] != "manage_task" {
+		t.Errorf("manage_task kill mapped to %v; only send_input carries a command", ev["tool_name"])
+	}
+}
+
 func TestDecodeAntigravityUnknownTool(t *testing.T) {
 	raw := loadAntigravity(t, "PreToolUse.json")
 	raw["toolCall"] = map[string]any{"name": "manage_task", "args": map[string]any{"Op": "x"}, "id": "c1"}

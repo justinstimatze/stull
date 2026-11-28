@@ -11,3 +11,7 @@ Do not hand-edit these to make a test pass. Re-capture instead.
 `PreToolUse-run_command.json` comes from a second run of the same version and
 model that asked for one shell command. Headless mode auto-denied the
 `command` permission after this hook fired.
+
+`PreToolUse-send_input.json` comes from a third run that started `cat` with
+`run_command` (allowed by a `--settings` rule for `command(cat)`) and sent it a
+line; the call is `manage_task` with `Action: send_input`.

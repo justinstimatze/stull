@@ -1,0 +1,22 @@
+{
+  "artifactDirectoryPath": "/home/user/.gemini/antigravity-cli/brain/497e57aa-4537-4348-89a5-f0ba9a56a07b",
+  "conversationId": "497e57aa-4537-4348-89a5-f0ba9a56a07b",
+  "cwd": "/work/project",
+  "hookEventName": "PreToolUse",
+  "lastUserInput": "Start the command 'cat' in the background with your shell tool so it stays running and waits for input. Then use your send_input tool (the tool that types into an already-running command) to send the line 'hookprobe' to it. Report what cat echoed.",
+  "modelName": "gemini-3.8-flash-low",
+  "stepIdx": 4,
+  "toolCall": {
+    "args": {
+      "Action": "send_input",
+      "Input": "hookprobe\n",
+      "TaskId": "497e57aa-4537-4348-89a5-f0ba9a56a07b/task-2"
+    },
+    "id": "call_6211643779757002250",
+    "name": "manage_task"
+  },
+  "transcriptPath": "/home/user/.gemini/antigravity-cli/brain/497e57aa-4537-4348-89a5-f0ba9a56a07b/.system_generated/logs/transcript_full.jsonl",
+  "workspacePaths": [
+    "/work/project"
+  ]
+}
