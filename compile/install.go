@@ -70,12 +70,18 @@ func hookCommandPresent(entries []any, command string) bool {
 			continue
 		}
 		for _, h := range hs {
-			if hm, ok := h.(map[string]any); ok && hm["command"] == command || unwrapDemurrage(hm["command"]) == command {
+			if hm, ok := h.(map[string]any); ok && commandMatches(hm["command"], command) {
 				return true
 			}
 		}
 	}
 	return false
+}
+
+// commandMatches reports whether a hook's command is command itself or
+// command inside a demurrage wrapper.
+func commandMatches(v any, command string) bool {
+	return v == command || unwrapDemurrage(v) == command
 }
 
 // unwrapDemurrage returns the original command inside a demurrage wrapper,
