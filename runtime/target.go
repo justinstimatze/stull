@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"sort"
 	"strings"
 
 	"github.com/justinstimatze/stull/spec"
@@ -66,6 +67,21 @@ func AntigravityEvent(t spec.Trigger) (string, bool) {
 // wrong shape either rejects the whole file or loads and never fires.
 func AntigravityToolEvent(native string) bool {
 	return native == "PreToolUse" || native == "PostToolUse"
+}
+
+// AntigravityMapped returns the Claude tool names Antigravity calls are mapped
+// onto, and the Claude tool_input fields those mappings produce. compile warns
+// on a guard that reads anything outside them.
+func AntigravityMapped() (tools []string, fields map[string]bool) {
+	fields = map[string]bool{}
+	for _, m := range antigravityTools {
+		tools = append(tools, m.name)
+		for _, f := range m.args {
+			fields[f] = true
+		}
+	}
+	sort.Strings(tools)
+	return tools, fields
 }
 
 // antigravityTools maps Antigravity tool names, and their PascalCase args, onto

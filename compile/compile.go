@@ -65,6 +65,9 @@ func AntigravityHooks(m spec.Machine, binary string) (map[string]any, []string, 
 	for _, s := range m.States {
 		for _, t := range s.On {
 			used[t.On] = true
+			if t.Guard != nil {
+				warns = append(warns, unmappedToolReads(s.Name, t.On, t.Guard.Reads)...)
+			}
 			for _, eff := range t.Do {
 				switch eff.(type) {
 				case spec.Block:
@@ -99,6 +102,26 @@ func AntigravityHooks(m spec.Machine, binary string) (map[string]any, []string, 
 	}
 	sort.Strings(warns)
 	return map[string]any{"stull-" + m.Name: events}, slices.Compact(warns), nil
+}
+
+// unmappedToolReads warns on guard reads the Antigravity tool mapping may not
+// satisfy. The tool name a guard compares against sits inside an opaque When,
+// so a read of event.tool_name always warns, naming the tools that are mapped;
+// a read of a tool_input field no mapping produces (command, for Bash) means
+// the guard targets an unmapped tool. On a miss the guard is false and the tool
+// runs, with nothing in the log.
+func unmappedToolReads(state string, on spec.Trigger, reads []string) []string {
+	tools, fields := runtime.AntigravityMapped()
+	var out []string
+	for _, r := range reads {
+		if r == "event.tool_name" {
+			out = append(out, fmt.Sprintf("%s on %s: guard reads event.tool_name, and antigravity maps only %s; a guard on any other tool never matches there", state, on, strings.Join(tools, ", ")))
+		}
+		if f, ok := strings.CutPrefix(r, "event.tool_input."); ok && !fields[f] {
+			out = append(out, fmt.Sprintf("%s on %s: guard reads event.tool_input.%s, which no mapped antigravity tool carries; this guard never matches there", state, on, f))
+		}
+	}
+	return out
 }
 
 // AntigravityJSON renders AntigravityHooks as indented JSON.
