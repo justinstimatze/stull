@@ -1,6 +1,9 @@
 package compile
 
 import (
+	"encoding/json"
+	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/justinstimatze/stull/spec"
@@ -122,4 +125,48 @@ func TestMergeRecognisesDemurrageWrappedHook(t *testing.T) {
 	if _, added, _ := MergeHooks(other, tinyMachine(), "bin"); added != 1 {
 		t.Errorf("a wrapped hook for another machine must not suppress the install: added %d", added)
 	}
+}
+
+func TestMergeAntigravityLeavesOtherKeys(t *testing.T) {
+	existing := map[string]any{"mine": map[string]any{"Stop": []any{map[string]any{"type": "command", "command": "hand"}}}}
+	merged, changed, _, err := MergeAntigravity(existing, tinyMachine(), "bin")
+	if err != nil || !changed {
+		t.Fatalf("first merge: changed %v err %v", changed, err)
+	}
+	if !reflect.DeepEqual(merged["mine"], existing["mine"]) {
+		t.Errorf("hand-written key changed: %v", merged["mine"])
+	}
+	if _, ok := merged["stull-tiny"]; !ok {
+		t.Fatalf("stull-tiny not added: %v", merged)
+	}
+}
+
+// Re-running against the file as written (decoded from JSON, so timeouts are
+// float64) is a no-op; a moved binary replaces the stale entry.
+func TestMergeAntigravityIdempotentAndUpdates(t *testing.T) {
+	first, _, _, _ := MergeAntigravity(nil, tinyMachine(), "bin")
+	b, _ := json.Marshal(first)
+	var onDisk map[string]any
+	if err := json.Unmarshal(b, &onDisk); err != nil {
+		t.Fatal(err)
+	}
+	if _, changed, _, _ := MergeAntigravity(onDisk, tinyMachine(), "bin"); changed {
+		t.Error("second install of the same machine reported a change")
+	}
+	moved, changed, _, _ := MergeAntigravity(onDisk, tinyMachine(), "/new/bin")
+	if !changed || !strings.Contains(string(mustJSON(t, moved)), "/new/bin run --machine tiny --target antigravity") {
+		t.Errorf("moved binary not replaced: changed %v %v", changed, moved)
+	}
+	if strings.Contains(string(mustJSON(t, moved)), `"bin run`) {
+		t.Error("stale entry kept alongside the new one")
+	}
+}
+
+func mustJSON(t *testing.T, v any) []byte {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
 }

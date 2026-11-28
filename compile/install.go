@@ -1,6 +1,8 @@
 package compile
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -98,4 +100,30 @@ func unwrapDemurrage(v any) string {
 		return ""
 	}
 	return strings.ReplaceAll(rest[:len(rest)-1], `'\''`, "'")
+}
+
+// MergeAntigravity puts machine m's entries into an existing Antigravity
+// hooks.json object under its own "stull-<machine>" key, the only key it ever
+// writes, so hand-written hooks and other machines' keys come back unchanged.
+// changed is false when that key already holds exactly these entries; a stale
+// entry (a moved binary, a trigger the machine dropped) is replaced whole.
+// Warnings are AntigravityHooks' dropped-effect and unmapped-tool notes.
+func MergeAntigravity(existing map[string]any, m spec.Machine, binary string) (map[string]any, bool, []string, error) {
+	doc, warns, err := AntigravityHooks(m, binary)
+	if err != nil {
+		return nil, false, nil, err
+	}
+	out := map[string]any{}
+	for k, v := range existing {
+		out[k] = v
+	}
+	key := "stull-" + m.Name
+	// Compare as JSON: a decoded file holds float64 timeouts, the fresh doc ints.
+	cur, _ := json.Marshal(out[key])
+	want, _ := json.Marshal(doc[key])
+	if _, ok := out[key]; ok && bytes.Equal(cur, want) {
+		return out, false, warns, nil
+	}
+	out[key] = doc[key]
+	return out, true, warns, nil
 }
