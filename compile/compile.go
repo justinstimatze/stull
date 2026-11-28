@@ -75,7 +75,9 @@ func AntigravityHooks(m spec.Machine, binary string) (map[string]any, []string, 
 						warns = append(warns, fmt.Sprintf("%s on %s: antigravity can only block PreToolUse; this Block is dropped at run time", s.Name, t.On))
 					}
 				case spec.Inject:
-					warns = append(warns, fmt.Sprintf("%s on %s: antigravity inject is not supported yet; this Inject is dropped at run time", s.Name, t.On))
+					if !runtime.AntigravityInjects(t.On) {
+						warns = append(warns, fmt.Sprintf("%s on %s: antigravity injects only on SessionStart and PreInvocation; this Inject is dropped at run time", s.Name, t.On))
+					}
 				}
 			}
 		}

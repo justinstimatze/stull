@@ -63,6 +63,12 @@ func AntigravityEvent(t spec.Trigger) (string, bool) {
 	return "", false
 }
 
+// AntigravityInjects reports whether an inject on this canonical trigger
+// reaches the model on Antigravity (seen live for these two only).
+func AntigravityInjects(t spec.Trigger) bool {
+	return t == spec.SessionStart || t == ModelCallPre
+}
+
 // AntigravityToolEvent reports whether an Antigravity event takes the
 // {matcher, hooks} entry shape. The lifecycle events take a flat list, and the
 // wrong shape either rejects the whole file or loads and never fires.
@@ -197,8 +203,9 @@ func encodeClaude(trigger spec.Trigger, out Output, stdout, stderr io.Writer) in
 // With no decision it writes nothing: live, an empty stdout lets the call
 // through, while a PreToolUse reply of `{}` is read as a deny with an empty
 // reason. Silence is also what every fail-open path produces, so the two agree.
-// Inject has no verified carrier yet (injectSteps' shape is uncaptured), so it
-// is dropped with a stderr note rather than sent in a guessed shape.
+// Inject is an injectSteps systemMessage, the shape agy's embedded hook docs
+// give; on SessionStart and PreInvocation the model was seen to receive it.
+// Other events drop it with a stderr note rather than send it untested.
 func encodeAntigravity(trigger spec.Trigger, out Output, stdout, stderr io.Writer) int {
 	reply := map[string]any{}
 	if out.Block != nil && trigger == spec.PreToolUse {
@@ -207,8 +214,13 @@ func encodeAntigravity(trigger spec.Trigger, out Output, stdout, stderr io.Write
 	} else if out.Block != nil {
 		fmt.Fprintf(stderr, "stull: antigravity %s cannot block; dropped: %s\n", trigger, *out.Block)
 	}
-	if len(out.Inject) > 0 {
-		fmt.Fprintf(stderr, "stull: antigravity %s inject not supported yet; dropped %d line(s)\n", trigger, len(out.Inject))
+	text := strings.Join(out.Inject, "\n")
+	if text != "" && AntigravityInjects(trigger) {
+		// An empty systemMessage is skipped: it would add a blank step to the
+		// conversation for nothing.
+		reply["injectSteps"] = []any{map[string]any{"systemMessage": map[string]any{"systemMessage": text}}}
+	} else if text != "" {
+		fmt.Fprintf(stderr, "stull: antigravity %s cannot inject; dropped %d line(s)\n", trigger, len(out.Inject))
 	}
 	if len(reply) > 0 {
 		b, _ := json.Marshal(reply)

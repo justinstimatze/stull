@@ -67,6 +67,15 @@ func RunHookTarget(m spec.Machine, model Model, target Target) int {
 	if err != nil {
 		return 0
 	}
+	// agy starts a hook in the .agents/ directory that holds hooks.json, while
+	// Claude Code starts it in the project. Moving to the payload's cwd gives a
+	// relative path in a guard or effect the same meaning on both. A failed
+	// chdir leaves the process where it was (fail-open).
+	if target == Antigravity {
+		if dir := asString(event["cwd"]); dir != "" {
+			_ = os.Chdir(dir)
+		}
+	}
 	ctx := LoadContext(m, event)
 	if Calibrate == nil {
 		if home, err := os.UserHomeDir(); err == nil {

@@ -179,7 +179,10 @@ func TestEncodeAntigravity(t *testing.T) {
 		// no-op must be an empty stdout.
 		{"noop is silent", spec.PreToolUse, Output{}, "", false},
 		{"block where it cannot", spec.PostToolUse, Output{Block: &reason}, "", true},
-		{"inject has no carrier yet", ModelCallPre, Output{Inject: []string{"x"}}, "", true},
+		{"inject on SessionStart", spec.SessionStart, Output{Inject: []string{"a", "b"}}, `{"injectSteps":[{"systemMessage":{"systemMessage":"a\nb"}}]}` + "\n", false},
+		{"inject on PreInvocation", ModelCallPre, Output{Inject: []string{"x"}}, `{"injectSteps":[{"systemMessage":{"systemMessage":"x"}}]}` + "\n", false},
+		{"inject where it cannot", spec.Stop, Output{Inject: []string{"x"}}, "", true},
+		{"empty inject is silent", spec.SessionStart, Output{Inject: []string{""}}, "", false},
 		{"budget halt is loud", spec.PreToolUse, Output{BudgetHalt: true}, "", true},
 	}
 	for _, c := range cases {
