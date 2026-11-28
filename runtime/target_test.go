@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"testing"
 
 	"github.com/justinstimatze/stull/spec"
@@ -80,6 +81,18 @@ func TestDecodeAntigravityToolCall(t *testing.T) {
 	}
 	if _, ok := ev["native"].(map[string]any); !ok {
 		t.Error("native payload not kept")
+	}
+}
+
+// A Claude Bash guard (deny-add-all's shape) matches the captured run_command.
+func TestDecodeAntigravityRunCommand(t *testing.T) {
+	ev, err := Antigravity.Decode(loadAntigravity(t, "PreToolUse-run_command.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := &spec.Context{Event: ev}
+	if !spec.And(spec.ToolIs("Bash"), spec.CommandMatches(regexp.MustCompile(`^echo hookprobe`)))(ctx) {
+		t.Errorf("Bash guard missed run_command: tool_name %v tool_input %v", ev["tool_name"], ev["tool_input"])
 	}
 }
 

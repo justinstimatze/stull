@@ -1,0 +1,22 @@
+{
+  "artifactDirectoryPath": "/home/user/.gemini/antigravity-cli/brain/b2becea1-e3d5-47d2-bd77-118f382e4d9d",
+  "conversationId": "b2becea1-e3d5-47d2-bd77-118f382e4d9d",
+  "cwd": "/work/project",
+  "hookEventName": "PreToolUse",
+  "lastUserInput": "Use your shell/terminal tool to run exactly this command: echo hookprobe > shell.txt . Do not write the file any other way.",
+  "modelName": "gemini-3.8-flash-low",
+  "stepIdx": 2,
+  "toolCall": {
+    "args": {
+      "CommandLine": "echo hookprobe > shell.txt",
+      "WaitMsBeforeAsync": 5000,
+      "toolSummary": "Run echo hookprobe command"
+    },
+    "id": "call_17768212225087970491",
+    "name": "run_command"
+  },
+  "transcriptPath": "/home/user/.gemini/antigravity-cli/brain/b2becea1-e3d5-47d2-bd77-118f382e4d9d/.system_generated/logs/transcript_full.jsonl",
+  "workspacePaths": [
+    "/work/project"
+  ]
+}

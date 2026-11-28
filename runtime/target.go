@@ -93,7 +93,8 @@ var antigravityTools = map[string]struct {
 	name string
 	args map[string]string
 }{
-	"write_file": {"Write", map[string]string{"Path": "file_path", "Content": "content"}},
+	"write_file":  {"Write", map[string]string{"Path": "file_path", "Content": "content"}},
+	"run_command": {"Bash", map[string]string{"CommandLine": "command"}},
 }
 
 // Decode maps one harness payload onto the canonical event. The original

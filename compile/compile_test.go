@@ -126,25 +126,27 @@ func TestAntigravityWarnsOnDroppedEffects(t *testing.T) {
 	}
 }
 
-// A Bash guard (deny-add-all's shape) compiles for Antigravity, where
-// run_command is unmapped, so it must warn instead of passing clean.
+// A Grep guard compiles for Antigravity, where no tool maps onto Grep, so it
+// must warn instead of passing clean.
 func TestAntigravityWarnsOnUnmappedToolGuard(t *testing.T) {
-	m := sound("bash", spec.PreToolUse)
+	m := sound("grep", spec.PreToolUse)
 	m.States[0].On[0].Guard = &spec.Guard{
-		Reads: []string{"event.tool_name", "event.tool_input.command"},
-		When:  spec.ToolIs("Bash"),
+		Reads: []string{"event.tool_name", "event.tool_input.pattern"},
+		When:  spec.ToolIs("Grep"),
 	}
 	_, warns, err := compile.AntigravityHooks(m, "stull")
 	if err != nil {
 		t.Fatal(err)
 	}
 	joined := strings.Join(warns, "\n")
-	if len(warns) != 2 || !strings.Contains(joined, "maps only Write") || !strings.Contains(joined, "tool_input.command") {
-		t.Fatalf("want a tool_name warning and a tool_input.command warning, got %v", warns)
+	if len(warns) != 2 || !strings.Contains(joined, "maps only Bash, Write") || !strings.Contains(joined, "tool_input.pattern") {
+		t.Fatalf("want a tool_name warning and a tool_input.pattern warning, got %v", warns)
 	}
-	m.States[0].On[0].Guard.Reads = []string{"event.tool_input.file_path"}
-	if _, warns, _ := compile.AntigravityHooks(m, "stull"); len(warns) != 0 {
-		t.Fatalf("file_path is mapped from write_file's Path; want no warning, got %v", warns)
+	for _, f := range []string{"event.tool_input.file_path", "event.tool_input.command"} {
+		m.States[0].On[0].Guard.Reads = []string{f}
+		if _, warns, _ := compile.AntigravityHooks(m, "stull"); len(warns) != 0 {
+			t.Fatalf("%s is mapped; want no warning, got %v", f, warns)
+		}
 	}
 }
 

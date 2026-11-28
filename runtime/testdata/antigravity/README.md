@@ -7,3 +7,7 @@ rewrite: the working directory became `/work/project` and the home directory
 `/home/user`. Keys are re-sorted for diffing.
 
 Do not hand-edit these to make a test pass. Re-capture instead.
+
+`PreToolUse-run_command.json` comes from a second run of the same version and
+model that asked for one shell command. Headless mode auto-denied the
+`command` permission after this hook fired.
