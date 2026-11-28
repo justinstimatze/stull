@@ -49,6 +49,25 @@ var antigravityEvents = map[string]spec.Trigger{
 	"PostInvocation": ModelCallPost,
 }
 
+// AntigravityEvent returns the Antigravity hookEventName for a canonical
+// trigger, and false when Antigravity has no such event (UserPromptSubmit,
+// Notification, ...). compile uses it so the two directions share one table.
+func AntigravityEvent(t spec.Trigger) (string, bool) {
+	for native, canon := range antigravityEvents {
+		if canon == t {
+			return native, true
+		}
+	}
+	return "", false
+}
+
+// AntigravityToolEvent reports whether an Antigravity event takes the
+// {matcher, hooks} entry shape. The lifecycle events take a flat list, and the
+// wrong shape either rejects the whole file or loads and never fires.
+func AntigravityToolEvent(native string) bool {
+	return native == "PreToolUse" || native == "PostToolUse"
+}
+
 // antigravityTools maps Antigravity tool names, and their PascalCase args, onto
 // Claude's, so a guard written as ToolIs("Write") holds on both harnesses. Only
 // names seen in a live capture belong here; a tool missing from the table

@@ -2,6 +2,7 @@ package compile_test
 
 import (
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -76,6 +77,52 @@ func TestJSONShapeAndBinaryWiring(t *testing.T) {
 	}
 	if !strings.Contains(out, `"type": "command"`) {
 		t.Fatalf("hook is not a command hook:\n%s", out)
+	}
+}
+
+// The two entry shapes are the ones agy loaded and fired live: a flat
+// {type, command, timeout} list for lifecycle events, {matcher, hooks} for
+// tool events. Swapping them makes agy reject the file or skip the hook.
+func TestAntigravityShape(t *testing.T) {
+	m := sound("ag", spec.PreToolUse, spec.Stop)
+	doc, warns, err := compile.AntigravityHooks(m, "/bin/stull")
+	if err != nil || len(warns) != 0 {
+		t.Fatalf("err %v warns %v", err, warns)
+	}
+	events, ok := doc["stull-ag"].(map[string]any)
+	if !ok || len(doc) != 1 {
+		t.Fatalf("want one namespaced key stull-ag, got %v", doc)
+	}
+	if len(events) != 2 {
+		t.Fatalf("want PreToolUse and Stop, got %v", keys(events))
+	}
+	want := map[string]any{"type": "command", "command": "/bin/stull run --machine ag --target antigravity", "timeout": 60}
+	stop := events["Stop"].([]any)[0].(map[string]any)
+	if !reflect.DeepEqual(stop, want) {
+		t.Errorf("Stop entry = %v, want flat %v", stop, want)
+	}
+	pre := events["PreToolUse"].([]any)[0].(map[string]any)
+	if pre["matcher"] != ".*" || !reflect.DeepEqual(pre["hooks"], []any{want}) {
+		t.Errorf("PreToolUse entry = %v, want {matcher, hooks:[%v]}", pre, want)
+	}
+}
+
+func TestAntigravityRefusesAbsentEvent(t *testing.T) {
+	m := sound("ups", spec.UserPromptSubmit)
+	if _, _, err := compile.AntigravityHooks(m, "stull"); err == nil || !strings.Contains(err.Error(), "UserPromptSubmit") {
+		t.Fatalf("want an error naming UserPromptSubmit, got %v", err)
+	}
+}
+
+func TestAntigravityWarnsOnDroppedEffects(t *testing.T) {
+	m := sound("drop", spec.Stop)
+	m.States[0].On[0].Do = []spec.Effect{spec.Block{Reason: spec.S("no")}}
+	_, warns, err := compile.AntigravityHooks(m, "stull")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(warns) != 1 || !strings.Contains(warns[0], "only block PreToolUse") {
+		t.Fatalf("want one dropped-Block warning, got %v", warns)
 	}
 }
 

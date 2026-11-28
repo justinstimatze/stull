@@ -9,9 +9,12 @@ package compile
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
+	"strings"
 
 	"github.com/justinstimatze/stull/check"
+	"github.com/justinstimatze/stull/runtime"
 	"github.com/justinstimatze/stull/spec"
 )
 
@@ -42,6 +45,70 @@ func SettingsFragment(m spec.Machine, binary string) (map[string]any, error) {
 		}}
 	}
 	return map[string]any{"hooks": hooks}, nil
+}
+
+// antigravityTimeout is in seconds. Antigravity's default is 30; 60 matches
+// Claude Code's command-hook default, so a cell's model call gets the same room
+// on both harnesses. What Antigravity does when a hook overruns is unverified.
+const antigravityTimeout = 60
+
+// AntigravityHooks returns the .agents/hooks.json document for the machine,
+// under one namespaced key ("stull-<machine>"), plus warnings for effects the
+// target will drop. A trigger with no Antigravity event is an error, because
+// that transition would never fire and nothing would say so.
+func AntigravityHooks(m spec.Machine, binary string) (map[string]any, []string, error) {
+	if err := check.Validate(m); err != nil {
+		return nil, nil, err
+	}
+	used := map[spec.Trigger]bool{}
+	var warns []string
+	for _, s := range m.States {
+		for _, t := range s.On {
+			used[t.On] = true
+			for _, eff := range t.Do {
+				switch eff.(type) {
+				case spec.Block:
+					if t.On != spec.PreToolUse {
+						warns = append(warns, fmt.Sprintf("%s on %s: antigravity can only block PreToolUse; this Block is dropped at run time", s.Name, t.On))
+					}
+				case spec.Inject:
+					warns = append(warns, fmt.Sprintf("%s on %s: antigravity inject is not supported yet; this Inject is dropped at run time", s.Name, t.On))
+				}
+			}
+		}
+	}
+	command := fmt.Sprintf("%s run --machine %s --target antigravity", binary, m.Name)
+	entry := map[string]any{"type": "command", "command": command, "timeout": antigravityTimeout}
+	events := map[string]any{}
+	var missing []string
+	for t := range used {
+		native, ok := runtime.AntigravityEvent(t)
+		if !ok {
+			missing = append(missing, string(t))
+			continue
+		}
+		if runtime.AntigravityToolEvent(native) {
+			events[native] = []any{map[string]any{"matcher": ".*", "hooks": []any{entry}}}
+		} else {
+			events[native] = []any{entry}
+		}
+	}
+	if len(missing) > 0 {
+		sort.Strings(missing)
+		return nil, nil, fmt.Errorf("%s: antigravity has no event for %s", m.Name, strings.Join(missing, ", "))
+	}
+	sort.Strings(warns)
+	return map[string]any{"stull-" + m.Name: events}, slices.Compact(warns), nil
+}
+
+// AntigravityJSON renders AntigravityHooks as indented JSON.
+func AntigravityJSON(m spec.Machine, binary string) (string, []string, error) {
+	doc, warns, err := AntigravityHooks(m, binary)
+	if err != nil {
+		return "", nil, err
+	}
+	b, err := json.MarshalIndent(doc, "", "  ")
+	return string(b), warns, err
 }
 
 // SettingsJSON renders SettingsFragment as indented JSON.
