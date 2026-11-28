@@ -52,9 +52,20 @@ func traceLine(machine, event, from, to string, fromFuel, toFuel int, out Output
 // own fail-safe Model. If no calibration sink is installed, RunHook installs the
 // default local FileCalibrator under ~/.cache/stull/<machine>/.
 func RunHook(m spec.Machine, model Model) int {
-	var event map[string]any
-	if err := json.NewDecoder(os.Stdin).Decode(&event); err != nil {
+	return RunHookTarget(m, model, Claude)
+}
+
+// RunHookTarget is RunHook for a named harness: the target's Decode maps the
+// payload onto the canonical event and its Encode writes the reply. A payload
+// the target cannot decode is a no-op, fail-open like any other bad input.
+func RunHookTarget(m spec.Machine, model Model, target Target) int {
+	var raw map[string]any
+	if err := json.NewDecoder(os.Stdin).Decode(&raw); err != nil {
 		return 0 // fail-open: no event, no action
+	}
+	event, err := target.Decode(raw)
+	if err != nil {
+		return 0
 	}
 	ctx := LoadContext(m, event)
 	if Calibrate == nil {
@@ -69,7 +80,7 @@ func RunHook(m spec.Machine, model Model) int {
 	if Tracer != nil {
 		Tracer(traceLine(m.Name, asString(event["hook_event_name"]), from, ctx.State, fromFuel, ctx.Fuel, out))
 	}
-	return Emit(spec.Trigger(asString(event["hook_event_name"])), out)
+	return target.Encode(spec.Trigger(asString(event["hook_event_name"])), out, os.Stdout, os.Stderr)
 }
 
 // deliverInbox writes each Emit to a stull-defined LOCAL inbox (not a live bus).

@@ -1,0 +1,9 @@
+# Antigravity hook captures
+
+Payloads recorded from a live `agy` 1.5.19 run (`agy -p --mode accept-edits`,
+model `gemini-3.8-flash-low`, a prompt asking for one file write), one file per
+hook invocation. The recorder dumped stdin verbatim. The only edit is a path
+rewrite: the working directory became `/work/project` and the home directory
+`/home/user`. Keys are re-sorted for diffing.
+
+Do not hand-edit these to make a test pass. Re-capture instead.

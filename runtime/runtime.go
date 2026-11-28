@@ -25,7 +25,6 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"strings"
 
 	"github.com/justinstimatze/stull/check"
 	"github.com/justinstimatze/stull/spec"
@@ -317,26 +316,11 @@ func SaveContext(m spec.Machine, ctx *spec.Context) error {
 }
 
 // Emit writes the Claude Code hook protocol for out and returns the exit code.
+// A machine that exhausted its fuel has stopped gating, and Encode says so on
+// stderr: for a standing guard a silent release would be the one failure mode
+// the design refuses to allow.
 func Emit(trigger spec.Trigger, out Output) int {
-	// Loud to the human: a machine that exhausted its fuel has stopped gating.
-	// For a standing guard that means it has STOPPED guarding this session — a
-	// silent release would be the one failure mode the design refuses to allow.
-	if out.BudgetHalt {
-		fmt.Fprintln(os.Stderr, "stull: step budget exhausted — machine is no longer gating; if this is a standing guard it has STOPPED guarding this session.")
-	}
-	if out.Block != nil && spec.Gating(trigger) {
-		fmt.Fprintln(os.Stderr, *out.Block)
-		return 2
-	}
-	if len(out.Inject) > 0 {
-		payload := map[string]any{"hookSpecificOutput": map[string]any{
-			"hookEventName":     string(trigger),
-			"additionalContext": strings.Join(out.Inject, "\n"),
-		}}
-		b, _ := json.Marshal(payload)
-		fmt.Println(string(b))
-	}
-	return 0
+	return Claude.Encode(trigger, out, os.Stdout, os.Stderr)
 }
 
 func asString(v any) string {

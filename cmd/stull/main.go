@@ -200,11 +200,20 @@ func cmdRun(args []string) int {
 	if os.Getenv("STULL_TRACE") != "" {
 		runtime.Tracer = func(line string) { fmt.Fprintln(os.Stderr, line) }
 	}
-	name := ""
+	name, targetArg := "", ""
 	for i := 0; i < len(args); i++ {
 		if args[i] == "--machine" && i+1 < len(args) {
 			name = args[i+1]
 		}
+		if args[i] == "--target" && i+1 < len(args) {
+			targetArg = args[i+1]
+		}
+	}
+	target, ok := runtime.ParseTarget(targetArg)
+	if !ok {
+		// Same posture as an unknown machine: say so, never block.
+		fmt.Fprintf(os.Stderr, "stull run: unknown --target %q (have: claude, antigravity)\n", targetArg)
+		return 0
 	}
 	e, ok := registry.Get(name)
 	if !ok {
@@ -221,7 +230,7 @@ func cmdRun(args []string) int {
 	}
 	// The whole live-hook path is runtime.RunHook — the same one call a custom
 	// binary makes.
-	return runtime.RunHook(e.Machine(), dispatchModel)
+	return runtime.RunHookTarget(e.Machine(), dispatchModel, target)
 }
 
 // dispatchModel routes a cell to its judge: "exec" (replay-gate's convention)

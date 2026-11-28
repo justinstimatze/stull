@@ -1,0 +1,21 @@
+{
+ "artifactDirectoryPath": "/home/user/.gemini/antigravity-cli/brain/4da73a70-22b4-406f-b678-2e45361fd812",
+ "conversationId": "4da73a70-22b4-406f-b678-2e45361fd812",
+ "cwd": "/work/project",
+ "hookEventName": "PreToolUse",
+ "lastUserInput": "Create a file named hello.txt in the current directory containing the word hookprobe, then say done.",
+ "modelName": "gemini-3.8-flash-low",
+ "stepIdx": 2,
+ "toolCall": {
+  "args": {
+   "Content": "hookprobe",
+   "Path": "/work/project/hello.txt"
+  },
+  "id": "call_15700210562770623511",
+  "name": "write_file"
+ },
+ "transcriptPath": "/home/user/.gemini/antigravity-cli/brain/4da73a70-22b4-406f-b678-2e45361fd812/.system_generated/logs/transcript_full.jsonl",
+ "workspacePaths": [
+  "/work/project"
+ ]
+}
