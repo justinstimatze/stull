@@ -97,7 +97,7 @@ func Machine() spec.Machine {
 // backstop (and also accepts the scripted bare word the sim feeds it).
 var assess = spec.NewConfinedCell(
 	"assess",
-	"claude-sonnet-4-6",
+	"claude-sonnet-5-5",
 	"The assistant's last message in the transcript hedged. Decide whether the hedge is "+
 		"LOAD-BEARING (it stands in for a check the assistant could have run — reading a file, "+
 		"running a command, confirming a fact) or GENUINE (honest calibrated uncertainty about "+

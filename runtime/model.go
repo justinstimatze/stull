@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"regexp"
 	"strings"
 	"time"
 
@@ -149,7 +150,7 @@ func buildRequest(c spec.Cell, userContext string) ([]byte, error) {
 	warm := &cacheControl{Type: "ephemeral", TTL: "1h"}
 	r := anthropicRequest{
 		Model:     c.Model,
-		MaxTokens: 1024,
+		MaxTokens: maxTokensFor(c.Model),
 		System: []systemBlock{{
 			Type: "text", Text: c.Instructions,
 			CacheControl: warm,
@@ -166,7 +167,40 @@ func buildRequest(c spec.Cell, userContext string) ([]byte, error) {
 		}}
 		r.ToolChoice = &anthropicToolChoice{Type: "tool", Name: c.Name}
 	}
+	if thinksByDefault(c.Model) {
+		// Sonnet, Opus and Fable 5.x return a 400 for a forced tool_choice and
+		// think adaptively by default. A confined cell asks for the call in
+		// the system block instead, and low effort keeps classification cheap.
+		if c.Schema != nil {
+			r.ToolChoice = &anthropicToolChoice{Type: "auto"}
+			r.System = append(r.System, systemBlock{Type: "text", Text: "Answer only by calling the " + c.Name + " tool."})
+		}
+		r.OutputConfig = &outputConfig{Effort: "low"}
+	}
 	return json.Marshal(r)
+}
+
+// fiveGenModel matches Claude 5.x ids (claude-haiku-5-5, claude-opus-5,
+// claude-fable-5-2) and not 4.x ids ending in -5, such as claude-haiku-4-5.
+var fiveGenModel = regexp.MustCompile(`^claude-[a-z]+-5(-|$)`)
+
+// thinksByDefault reports Claude 5.x models other than Haiku, which reject a
+// forced tool_choice and spend output tokens on adaptive thinking.
+func thinksByDefault(model string) bool {
+	return fiveGenModel.MatchString(model) && !strings.HasPrefix(model, "claude-haiku-")
+}
+
+// maxTokensFor is 1024 scaled for the 5.x tokenizer (about 1.3x the tokens
+// for the same text), plus 4096 of thinking headroom where thinking is on.
+func maxTokensFor(model string) int {
+	switch {
+	case thinksByDefault(model):
+		return 1024*13/10 + 1 + 4096
+	case fiveGenModel.MatchString(model):
+		return 1024*13/10 + 1
+	default:
+		return 1024
+	}
 }
 
 // extractTerm pulls the raw completion from a Messages API response body. For a
@@ -175,7 +209,7 @@ func buildRequest(c spec.Cell, userContext string) ([]byte, error) {
 // yields "" so the cell falls outside its language and the machine fails safe.
 func extractTerm(respBody []byte, confined bool, toolName string) string {
 	var out anthropicResponse
-	if json.Unmarshal(respBody, &out) != nil {
+	if json.Unmarshal(respBody, &out) != nil || out.StopReason == "refusal" {
 		return ""
 	}
 	if confined {
@@ -196,15 +230,21 @@ func extractTerm(respBody []byte, confined bool, toolName string) string {
 }
 
 // Anthropic Messages API wire types (the subset stull uses). No
-// temperature/top_p/budget_tokens are sent — all 400 on Opus 4.8 — and cells are
-// small constrained classifications, so thinking is left off.
+// temperature/top_p/budget_tokens are sent — all 400 on Opus 4.8 and later.
+// Thinking is never configured: 4.x models default to off, and 5.x models
+// other than Haiku think adaptively at the low effort set above.
 type anthropicRequest struct {
-	Model      string               `json:"model"`
-	MaxTokens  int                  `json:"max_tokens"`
-	System     []systemBlock        `json:"system,omitempty"`
-	Messages   []anthropicMessage   `json:"messages"`
-	Tools      []anthropicTool      `json:"tools,omitempty"`
-	ToolChoice *anthropicToolChoice `json:"tool_choice,omitempty"`
+	Model        string               `json:"model"`
+	MaxTokens    int                  `json:"max_tokens"`
+	System       []systemBlock        `json:"system,omitempty"`
+	Messages     []anthropicMessage   `json:"messages"`
+	Tools        []anthropicTool      `json:"tools,omitempty"`
+	ToolChoice   *anthropicToolChoice `json:"tool_choice,omitempty"`
+	OutputConfig *outputConfig        `json:"output_config,omitempty"`
+}
+
+type outputConfig struct {
+	Effort string `json:"effort"`
 }
 
 type systemBlock struct {
@@ -233,11 +273,12 @@ type anthropicTool struct {
 
 type anthropicToolChoice struct {
 	Type string `json:"type"`
-	Name string `json:"name"`
+	Name string `json:"name,omitempty"`
 }
 
 type anthropicResponse struct {
-	Content []struct {
+	StopReason string `json:"stop_reason"`
+	Content    []struct {
 		Type  string          `json:"type"`
 		Text  string          `json:"text"`
 		Name  string          `json:"name"`
