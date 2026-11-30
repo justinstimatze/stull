@@ -115,7 +115,7 @@ tell us per-cell input sizes).
 Current: forced **strict tool call** for confinement; `cache_control: ephemeral`
 (5-min) on system only; no schema caching; `max_tokens 1024`; no
 temperature/thinking (correct for a hot-path classifier). Model is per-cell
-(examples use `claude-sonnet-4-6`).
+(examples use `claude-sonnet-5-5`).
 
 Proposed, in priority order:
 

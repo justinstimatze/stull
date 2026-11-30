@@ -151,3 +151,57 @@ func TestExtractTerm(t *testing.T) {
 		t.Fatalf("mismatched tool name must yield empty, got %q", got)
 	}
 }
+
+// Sonnet, Opus and Fable 5.x reject a forced tool_choice, so a confined cell on
+// them asks for the call (auto + a system line) at low effort, with room for
+// adaptive thinking. Haiku 5.x keeps the forced call.
+func TestBuildRequestFiveGen(t *testing.T) {
+	g, s := grammarSafe()
+	schema := map[string]any{"type": "object", "additionalProperties": false}
+
+	var req map[string]any
+	body, err := buildRequest(spec.NewConfinedCell("act", "claude-sonnet-5-5", "do it", schema, g, s), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(body, &req); err != nil {
+		t.Fatal(err)
+	}
+	if tc := req["tool_choice"].(map[string]any); tc["type"] != "auto" {
+		t.Fatalf("Sonnet 5.5 confined cell must not force its tool: %s", body)
+	}
+	if oc, ok := req["output_config"].(map[string]any); !ok || oc["effort"] != "low" {
+		t.Fatalf("Sonnet 5.5 cell should run at low effort: %s", body)
+	}
+	if req["max_tokens"].(float64) <= 4096 {
+		t.Fatalf("Sonnet 5.5 cell needs thinking headroom: %s", body)
+	}
+	if sys := req["system"].([]any); len(sys) != 2 {
+		t.Fatalf("confined 5.5 cell should add a call-the-tool system line: %s", body)
+	}
+
+	req = map[string]any{}
+	body, err = buildRequest(spec.NewConfinedCell("act", "claude-haiku-5-5", "do it", schema, g, s), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(body, &req); err != nil {
+		t.Fatal(err)
+	}
+	if tc := req["tool_choice"].(map[string]any); tc["type"] != "tool" {
+		t.Fatalf("Haiku 5.5 keeps the forced call: %s", body)
+	}
+	if _, ok := req["output_config"]; ok {
+		t.Fatalf("Haiku 5.5 gets no output_config: %s", body)
+	}
+	if !thinksByDefault("claude-opus-5-5") || thinksByDefault("claude-haiku-4-5") || maxTokensFor("claude-haiku-4-5") != 1024 {
+		t.Fatal("model family checks are wrong")
+	}
+}
+
+func TestExtractTermRefusalIsEmpty(t *testing.T) {
+	body := `{"stop_reason":"refusal","content":[{"type":"text","text":"I can't help with that."}]}`
+	if got := extractTerm([]byte(body), false, "assess"); got != "" {
+		t.Fatalf("refusal should yield an empty term, got %q", got)
+	}
+}
