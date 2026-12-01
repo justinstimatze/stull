@@ -7,3 +7,5 @@ fail-safe
 per-cell
 parse-time
 tail-bounded
+non-zero
+observe-only
