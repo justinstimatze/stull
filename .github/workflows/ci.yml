@@ -9,8 +9,8 @@ jobs:
   green:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version: '1.24'
       - name: gofmt
@@ -27,6 +27,9 @@ jobs:
       # install triggers a toolchain download. It does not change the Go
       # version the rest of the job runs under.
       - name: install staticcheck
+        env:
+          # setup-go v7 defaults GOTOOLCHAIN=local; the install needs a newer toolchain
+          GOTOOLCHAIN: auto
         run: go install honnef.co/go/tools/cmd/staticcheck@v0.7.0
       - name: staticcheck
         run: staticcheck ./...
@@ -38,11 +41,14 @@ jobs:
   vocab:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version: '1.24'
       - name: install calque
+        env:
+          # setup-go v7 defaults GOTOOLCHAIN=local; the install needs a newer toolchain
+          GOTOOLCHAIN: auto
         run: go install github.com/justinstimatze/calque/cmd/calque@v0.1.0
       - name: vocab drift gate
         run: calque vocab-check -exclude 'docs/internal/**' --strict
