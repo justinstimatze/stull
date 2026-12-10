@@ -132,7 +132,8 @@ func transcriptTail(ev map[string]any) string {
 // buildRequest renders the Messages API request. The cell instruction is the
 // system block (frozen across hook fires, role-defining); the assembled context
 // is the user turn (what varies). A confined cell adds a forced, strict tool
-// call so the model can only emit L.
+// call so the model can only emit L (models that reject a forced call get an
+// auto tool_choice instead; see forceTool).
 //
 // Both fixed blocks — the instruction and, for a confined cell, the tool schema
 // — carry a 1h-TTL cache_control breakpoint. Hooks fire minutes apart, so the
@@ -164,7 +165,7 @@ func buildRequest(c spec.Cell, userContext string) ([]byte, error) {
 			Strict:       true,
 			CacheControl: warm,
 		}}
-		r.ToolChoice = &anthropicToolChoice{Type: "tool", Name: c.Name}
+		forceTool(&r) // Sonnet/Opus/Fable 5.5 return a 400 on a forced tool_choice
 	}
 	return json.Marshal(r)
 }
@@ -199,12 +200,13 @@ func extractTerm(respBody []byte, confined bool, toolName string) string {
 // temperature/top_p/budget_tokens are sent — all 400 on Opus 4.8 — and cells are
 // small constrained classifications, so thinking is left off.
 type anthropicRequest struct {
-	Model      string               `json:"model"`
-	MaxTokens  int                  `json:"max_tokens"`
-	System     []systemBlock        `json:"system,omitempty"`
-	Messages   []anthropicMessage   `json:"messages"`
-	Tools      []anthropicTool      `json:"tools,omitempty"`
-	ToolChoice *anthropicToolChoice `json:"tool_choice,omitempty"`
+	Model        string               `json:"model"`
+	MaxTokens    int                  `json:"max_tokens"`
+	System       []systemBlock        `json:"system,omitempty"`
+	Messages     []anthropicMessage   `json:"messages"`
+	Tools        []anthropicTool      `json:"tools,omitempty"`
+	ToolChoice   *anthropicToolChoice `json:"tool_choice,omitempty"`
+	OutputConfig map[string]any       `json:"output_config,omitempty"`
 }
 
 type systemBlock struct {
