@@ -1,0 +1,13 @@
+{
+  "cwd": "/work/project",
+  "hook_event_name": "pre_tool",
+  "parent_session_id": null,
+  "session_id": "ee52285b-6d8d-0b06-a1b7-a230e00864bb",
+  "tool_call_id": "UJpGet9eL",
+  "tool_input": {
+    "command": "echo hi",
+    "timeout": 120
+  },
+  "tool_name": "file_system.bash",
+  "transcript_path": "/home/user/.vibe/logs/session/unified/ee52285b-6d8d-0b06-a1b7-a230e00864bb"
+}

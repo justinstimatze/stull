@@ -1,0 +1,13 @@
+{
+  "cwd": "/work/project",
+  "hook_event_name": "pre_tool",
+  "parent_session_id": null,
+  "session_id": "e98f068f-a6fb-a286-28b8-24388c2b957a",
+  "tool_call_id": "4n60xtzSe",
+  "tool_input": {
+    "content": "hello",
+    "file_path": "/work/project/a.txt"
+  },
+  "tool_name": "file_system.write_file",
+  "transcript_path": "/home/user/.vibe/logs/session/unified/e98f068f-a6fb-a286-28b8-24388c2b957a"
+}

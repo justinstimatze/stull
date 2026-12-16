@@ -1,0 +1,12 @@
+{
+  "cwd": "/work/project",
+  "hook_event_name": "pre_tool",
+  "parent_session_id": null,
+  "session_id": "ee52285b-6d8d-0b06-a1b7-a230e00864bb",
+  "tool_call_id": "typescript:11:IM73043wj:0:tool:0",
+  "tool_input": {
+    "command": "sleep 1"
+  },
+  "tool_name": "process.start",
+  "transcript_path": "/home/user/.vibe/logs/session/unified/ee52285b-6d8d-0b06-a1b7-a230e00864bb"
+}

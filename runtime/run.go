@@ -67,11 +67,12 @@ func RunHookTarget(m spec.Machine, model Model, target Target) int {
 	if err != nil {
 		return 0
 	}
-	// agy starts a hook in the .agents/ directory that holds hooks.json, while
-	// Claude Code starts it in the project. Moving to the payload's cwd gives a
-	// relative path in a guard or effect the same meaning on both. A failed
-	// chdir leaves the process where it was (fail-open).
-	if target == Antigravity {
+	// agy starts a hook in the .agents/ directory that holds hooks.json, and
+	// Vibe starts a plugin's hook in the plugin root, while Claude Code starts
+	// it in the project. Moving to the payload's cwd gives a relative path in a
+	// guard or effect the same meaning everywhere. A failed chdir leaves the
+	// process where it was (fail-open).
+	if target == Antigravity || target == Vibe {
 		if dir := asString(event["cwd"]); dir != "" {
 			_ = os.Chdir(dir)
 		}

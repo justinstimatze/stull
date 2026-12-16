@@ -42,9 +42,9 @@ func grammarSafe() (spec.Grammar, spec.Safety) {
 		func(string) bool { return true }
 }
 
-// An unconfined cell renders a plain completion; a confined cell renders a
-// forced, strict tool call over its schema — that is generation-time confinement
-// on the wire. The instruction goes in the (cache-breakpointed) system block and
+// An unconfined cell renders a plain completion; a confined cell renders
+// structured output over its schema — that is generation-time confinement on
+// the wire. The instruction goes in the (cache-breakpointed) system block and
 // the context in the user turn.
 func TestBuildRequestConfinement(t *testing.T) {
 	g, s := grammarSafe()
@@ -58,8 +58,8 @@ func TestBuildRequestConfinement(t *testing.T) {
 	if err := json.Unmarshal(plain, &req); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(plain), "tool_choice") {
-		t.Fatalf("unconfined cell must not force a tool call: %s", plain)
+	if strings.Contains(string(plain), "format") || strings.Contains(string(plain), "tool") {
+		t.Fatalf("unconfined cell must not constrain its output: %s", plain)
 	}
 	// Instruction is the system block, with a cache breakpoint.
 	sys, ok := req["system"].([]any)
@@ -83,16 +83,15 @@ func TestBuildRequestConfinement(t *testing.T) {
 	if err := json.Unmarshal(confined, &req); err != nil {
 		t.Fatal(err)
 	}
-	tc, ok := req["tool_choice"].(map[string]any)
-	if !ok || tc["type"] != "tool" || tc["name"] != "act" {
-		t.Fatalf("confined cell must force its tool: %s", confined)
+	oc, ok := req["output_config"].(map[string]any)
+	if !ok {
+		t.Fatalf("confined cell must set output_config: %s", confined)
 	}
-	tools, ok := req["tools"].([]any)
-	if !ok || len(tools) != 1 {
-		t.Fatalf("confined cell must declare exactly one tool: %s", confined)
+	if f, ok := oc["format"].(map[string]any); !ok || f["type"] != "json_schema" || f["schema"] == nil {
+		t.Fatalf("confined cell must use structured output: %s", confined)
 	}
-	if tool := tools[0].(map[string]any); tool["strict"] != true {
-		t.Fatalf("confinement requires strict tool use: %s", confined)
+	if strings.Contains(string(confined), "tool") {
+		t.Fatalf("confined cell must not use tools: %s", confined)
 	}
 }
 
@@ -128,80 +127,99 @@ func TestAssembleContext(t *testing.T) {
 	}
 }
 
-// extractTerm returns the forced tool call's input (as JSON) for a confined
-// cell, concatenated text otherwise, and "" on a refusal or shape mismatch.
+// extractTerm returns the text, which for a confined cell is the structured
+// JSON, and "" on a refusal or a confined reply cut off at max_tokens.
 func TestExtractTerm(t *testing.T) {
-	toolResp := `{"content":[{"type":"tool_use","name":"act","input":{"action":"write","path":"/etc/passwd"}}]}`
-	if got := extractTerm([]byte(toolResp), true, "act"); got != `{"action":"write","path":"/etc/passwd"}` {
+	jsonResp := `{"stop_reason":"end_turn","content":[{"type":"thinking","thinking":""},{"type":"text","text":"{\"action\":\"write\"}"}]}`
+	if got := extractTerm([]byte(jsonResp), true); got != `{"action":"write"}` {
 		t.Fatalf("confined extract = %q", got)
 	}
 
 	textResp := `{"content":[{"type":"text","text":"complete"}]}`
-	if got := extractTerm([]byte(textResp), false, "x"); got != "complete" {
+	if got := extractTerm([]byte(textResp), false); got != "complete" {
 		t.Fatalf("text extract = %q", got)
 	}
 
 	// A refusal carries no usable block -> "" -> machine fails safe.
 	refusal := `{"content":[{"type":"text","text":""}],"stop_reason":"refusal"}`
-	if got := extractTerm([]byte(refusal), true, "act"); got != "" {
+	if got := extractTerm([]byte(refusal), true); got != "" {
 		t.Fatalf("refusal must yield empty, got %q", got)
 	}
-	// Wrong tool name -> "".
-	if got := extractTerm([]byte(toolResp), true, "other"); got != "" {
-		t.Fatalf("mismatched tool name must yield empty, got %q", got)
+	// Truncated structured output -> "".
+	cut := `{"stop_reason":"max_tokens","content":[{"type":"text","text":"{\"action\":\"wr"}]}`
+	if got := extractTerm([]byte(cut), true); got != "" {
+		t.Fatalf("truncated JSON must yield empty, got %q", got)
 	}
 }
 
-// Sonnet, Opus and Fable 5.x reject a forced tool_choice, so a confined cell on
-// them asks for the call (auto + a system line) at low effort, with room for
-// adaptive thinking. Haiku 5.x keeps the forced call.
+// 5.x cells run at low effort with thinking headroom; 4.x cells send no effort.
 func TestBuildRequestFiveGen(t *testing.T) {
 	g, s := grammarSafe()
 	schema := map[string]any{"type": "object", "additionalProperties": false}
+	for _, model := range []string{"claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5"} {
+		var req map[string]any
+		body, err := buildRequest(spec.NewConfinedCell("act", model, "do it", schema, g, s), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(body, &req); err != nil {
+			t.Fatal(err)
+		}
+		if oc, ok := req["output_config"].(map[string]any); !ok || oc["effort"] != "low" {
+			t.Fatalf("%s cell should run at low effort: %s", model, body)
+		}
+		if req["max_tokens"].(float64) <= 4096 {
+			t.Fatalf("%s cell needs thinking headroom: %s", model, body)
+		}
+	}
+	body, _ := buildRequest(spec.NewCell("assess", "claude-haiku-4-5", "do it", g, s), "")
+	if strings.Contains(string(body), "output_config") || maxTokensFor("claude-haiku-4-5") != 1024 {
+		t.Fatalf("a 4.x plain cell sends no output_config: %s", body)
+	}
+}
 
-	var req map[string]any
-	body, err := buildRequest(spec.NewConfinedCell("act", "claude-sonnet-5-5", "do it", schema, g, s), "")
+// strictSchema closes every object, drops the bounds structured outputs
+// rejects, and writes properties in required order.
+func TestStrictSchema(t *testing.T) {
+	schema := map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"verdict": map[string]any{"type": "string", "enum": []any{"yes", "no"}},
+			"name":    map[string]any{"type": "string", "maxLength": 40},
+			"items": map[string]any{"type": "array", "maxItems": 3, "minItems": 2,
+				"items": map[string]any{"type": "object", "properties": map[string]any{"n": map[string]any{"type": "integer", "minimum": 0}}}},
+		},
+		"required": []any{"name", "verdict"},
+	}
+	raw, err := strictSchema(schema)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := json.Unmarshal(body, &req); err != nil {
-		t.Fatal(err)
+	got := string(raw)
+	for _, bad := range []string{"maxLength", "maxItems", "minItems", "minimum"} {
+		if strings.Contains(got, bad) {
+			t.Errorf("%s kept: %s", bad, got)
+		}
 	}
-	if tc := req["tool_choice"].(map[string]any); tc["type"] != "auto" {
-		t.Fatalf("Sonnet 5.5 confined cell must not force its tool: %s", body)
+	if strings.Count(got, `"additionalProperties":false`) != 2 {
+		t.Errorf("objects not closed: %s", got)
 	}
-	if oc, ok := req["output_config"].(map[string]any); !ok || oc["effort"] != "low" {
-		t.Fatalf("Sonnet 5.5 cell should run at low effort: %s", body)
+	n, v, it := strings.Index(got, `"name"`), strings.Index(got, `"verdict"`), strings.Index(got, `"items":{"items"`)
+	if n >= v || v >= it {
+		t.Errorf("properties not in required order (name, verdict, then the rest): %s", got)
 	}
-	if req["max_tokens"].(float64) <= 4096 {
-		t.Fatalf("Sonnet 5.5 cell needs thinking headroom: %s", body)
+	if _, ok := schema["additionalProperties"]; ok {
+		t.Error("strictSchema changed the caller's schema")
 	}
-	if sys := req["system"].([]any); len(sys) != 2 {
-		t.Fatalf("confined 5.5 cell should add a call-the-tool system line: %s", body)
-	}
-
-	req = map[string]any{}
-	body, err = buildRequest(spec.NewConfinedCell("act", "claude-haiku-5-5", "do it", schema, g, s), "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := json.Unmarshal(body, &req); err != nil {
-		t.Fatal(err)
-	}
-	if tc := req["tool_choice"].(map[string]any); tc["type"] != "tool" {
-		t.Fatalf("Haiku 5.5 keeps the forced call: %s", body)
-	}
-	if _, ok := req["output_config"]; ok {
-		t.Fatalf("Haiku 5.5 gets no output_config: %s", body)
-	}
-	if !thinksByDefault("claude-opus-5-5") || thinksByDefault("claude-haiku-4-5") || maxTokensFor("claude-haiku-4-5") != 1024 {
-		t.Fatal("model family checks are wrong")
+	var back map[string]any
+	if err := json.Unmarshal(raw, &back); err != nil {
+		t.Fatalf("not valid JSON: %v", err)
 	}
 }
 
 func TestExtractTermRefusalIsEmpty(t *testing.T) {
 	body := `{"stop_reason":"refusal","content":[{"type":"text","text":"I can't help with that."}]}`
-	if got := extractTerm([]byte(body), false, "assess"); got != "" {
+	if got := extractTerm([]byte(body), false); got != "" {
 		t.Fatalf("refusal should yield an empty term, got %q", got)
 	}
 }

@@ -1,0 +1,10 @@
+{
+  "agent_name": "default",
+  "cwd": "/work/project",
+  "hook_event_name": "post_agent",
+  "parent_session_id": null,
+  "response_text": "Done. I created `a.txt` (in the session scratchpad) containing `hello`, and read it back — its contents are:\n\n```\nhello\n```",
+  "session_id": "e98f068f-a6fb-a286-28b8-24388c2b957a",
+  "transcript_path": "/home/user/.vibe/logs/session/unified/e98f068f-a6fb-a286-28b8-24388c2b957a",
+  "turn_id": "turn-c4bf5d9e809afea9b02eec5e707fe9d4"
+}
