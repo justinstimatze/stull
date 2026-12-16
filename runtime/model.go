@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -27,10 +28,10 @@ const maxTranscriptBytes = 60_000
 // the hook context it declared via Reading(...) is assembled into the user turn;
 // Grammar/Safety then decide whether the output may reach control flow.
 //
-// If the cell carries a Schema, the call is generation-time confined: a forced,
-// strict tool call over that schema, so the model *can only* emit a value in L
-// (the raw handed back is the tool input as JSON). Without a Schema it is plain
-// text and Grammar is the sole guarantee.
+// If the cell carries a Schema, the call is generation-time confined: structured
+// output over that schema, so the model *can only* emit a value in L (the raw
+// handed back is that JSON). Without a Schema it is plain text and Grammar is
+// the sole guarantee.
 //
 // Total and fail-safe: every failure path — no API key, a network error, a
 // non-200, a refusal, an unreadable transcript — yields "" (outside any
@@ -76,7 +77,7 @@ func AnthropicModel(c spec.Cell, rctx *spec.Context) string {
 	if err != nil {
 		return ""
 	}
-	return extractTerm(respBody, c.Schema != nil, c.Name)
+	return extractTerm(respBody, c.Schema != nil)
 }
 
 // assembleContext renders the hook context a cell declared into the user turn.
@@ -132,92 +133,222 @@ func transcriptTail(ev map[string]any) string {
 
 // buildRequest renders the Messages API request. The cell instruction is the
 // system block (frozen across hook fires, role-defining); the assembled context
-// is the user turn (what varies). A confined cell adds a forced, strict tool
-// call so the model can only emit L.
+// is the user turn (what varies). A confined cell adds structured output
+// (output_config.format) over its schema, so the reply text can only be JSON in
+// L, on every current model.
 //
-// Both fixed blocks — the instruction and, for a confined cell, the tool schema
-// — carry a 1h-TTL cache_control breakpoint. Hooks fire minutes apart, so the
-// default 5-min ephemeral cache expires *between* fires and the instruction is
-// re-billed every time; the 1h TTL keeps the per-session-stable blocks warm
-// across a working session. It only actually caches once a block exceeds the
-// model's minimum cacheable prefix (a one-line instruction won't, harmlessly),
-// but these are the correct breakpoints for the win as instructions and schemas
-// grow. Only the per-fire context (the user turn) is newly billed.
+// The instruction carries a 1h-TTL cache_control breakpoint. Hooks fire minutes
+// apart, so the default 5-min ephemeral cache expires *between* fires and the
+// instruction is re-billed every time; the 1h TTL keeps it warm across a
+// working session. It only actually caches once it exceeds the model's minimum
+// cacheable prefix (a one-line instruction won't, harmlessly). Only the
+// per-fire context (the user turn) is newly billed.
 func buildRequest(c spec.Cell, userContext string) ([]byte, error) {
 	if strings.TrimSpace(userContext) == "" {
 		userContext = "(no additional context provided)"
 	}
-	warm := &cacheControl{Type: "ephemeral", TTL: "1h"}
 	r := anthropicRequest{
 		Model:     c.Model,
 		MaxTokens: maxTokensFor(c.Model),
 		System: []systemBlock{{
 			Type: "text", Text: c.Instructions,
-			CacheControl: warm,
+			CacheControl: &cacheControl{Type: "ephemeral", TTL: "1h"},
 		}},
 		Messages: []anthropicMessage{{Role: "user", Content: userContext}},
 	}
+	oc := &outputConfig{}
 	if c.Schema != nil {
-		r.Tools = []anthropicTool{{
-			Name:         c.Name,
-			Description:  c.Instructions,
-			InputSchema:  c.Schema,
-			Strict:       true,
-			CacheControl: warm,
-		}}
-		r.ToolChoice = &anthropicToolChoice{Type: "tool", Name: c.Name}
-	}
-	if thinksByDefault(c.Model) {
-		// Sonnet, Opus and Fable 5.x return a 400 for a forced tool_choice and
-		// think adaptively by default. A confined cell asks for the call in
-		// the system block instead, and low effort keeps classification cheap.
-		if c.Schema != nil {
-			r.ToolChoice = &anthropicToolChoice{Type: "auto"}
-			r.System = append(r.System, systemBlock{Type: "text", Text: "Answer only by calling the " + c.Name + " tool."})
+		schema, err := strictSchema(c.Schema)
+		if err != nil {
+			return nil, err
 		}
-		r.OutputConfig = &outputConfig{Effort: "low"}
+		oc.Format = &outputFormat{Type: "json_schema", Schema: schema}
+	}
+	if fiveGenModel.MatchString(c.Model) {
+		// 5.x models think adaptively by default; low effort keeps a
+		// classification cell cheap.
+		oc.Effort = "low"
+	}
+	if oc.Format != nil || oc.Effort != "" {
+		r.OutputConfig = oc
 	}
 	return json.Marshal(r)
+}
+
+// strictSchema renders a cell schema the way structured outputs needs it:
+// every object closed with additionalProperties false (the API returns a 400
+// without it, and the cell would then fail safe on every fire), the numeric,
+// length and size bounds it rejects removed (Grammar and Safety still check
+// them), and each object's properties written in its required order. Output is
+// generated in property order, so a field that depends on another must come
+// after it; Go would otherwise write them alphabetically.
+func strictSchema(schema map[string]any) (json.RawMessage, error) {
+	var b bytes.Buffer
+	if err := writeSchema(&b, schema); err != nil {
+		return nil, err
+	}
+	return b.Bytes(), nil
+}
+
+// unsupportedSchemaKeys are the JSON Schema keywords structured outputs rejects.
+var unsupportedSchemaKeys = map[string]bool{
+	"minimum": true, "maximum": true, "exclusiveMinimum": true, "exclusiveMaximum": true,
+	"multipleOf": true, "minLength": true, "maxLength": true, "maxItems": true,
+}
+
+func writeSchema(b *bytes.Buffer, v any) error {
+	switch node := v.(type) {
+	case map[string]any:
+		node = closeObject(node)
+		keys := make([]string, 0, len(node))
+		for k := range node {
+			if unsupportedSchemaKeys[k] {
+				continue
+			}
+			if k == "minItems" {
+				if n, ok := node[k].(float64); ok && n > 1 {
+					continue
+				}
+				if n, ok := node[k].(int); ok && n > 1 {
+					continue
+				}
+			}
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		b.WriteByte('{')
+		for i, k := range keys {
+			if i > 0 {
+				b.WriteByte(',')
+			}
+			kb, _ := json.Marshal(k)
+			b.Write(kb)
+			b.WriteByte(':')
+			var err error
+			if k == "properties" {
+				err = writeProperties(b, node[k], node["required"])
+			} else {
+				err = writeSchema(b, node[k])
+			}
+			if err != nil {
+				return err
+			}
+		}
+		b.WriteByte('}')
+	case []any:
+		b.WriteByte('[')
+		for i, e := range node {
+			if i > 0 {
+				b.WriteByte(',')
+			}
+			if err := writeSchema(b, e); err != nil {
+				return err
+			}
+		}
+		b.WriteByte(']')
+	default:
+		vb, err := json.Marshal(node)
+		if err != nil {
+			return err
+		}
+		b.Write(vb)
+	}
+	return nil
+}
+
+// closeObject adds additionalProperties false to an object schema that does
+// not set it, on a copy.
+func closeObject(node map[string]any) map[string]any {
+	_, hasProps := node["properties"]
+	if node["type"] != "object" && !hasProps {
+		return node
+	}
+	if _, set := node["additionalProperties"]; set {
+		return node
+	}
+	out := make(map[string]any, len(node)+1)
+	for k, v := range node {
+		out[k] = v
+	}
+	out["additionalProperties"] = false
+	return out
+}
+
+// writeProperties writes a properties map with the required names first, in
+// their listed order, then the rest sorted.
+func writeProperties(b *bytes.Buffer, props, required any) error {
+	pm, ok := props.(map[string]any)
+	if !ok {
+		return writeSchema(b, props)
+	}
+	var order []string
+	seen := map[string]bool{}
+	var req []string
+	switch r := required.(type) {
+	case []any:
+		for _, x := range r {
+			if s, ok := x.(string); ok {
+				req = append(req, s)
+			}
+		}
+	case []string:
+		req = r
+	}
+	for _, name := range req {
+		if _, ok := pm[name]; ok && !seen[name] {
+			order = append(order, name)
+			seen[name] = true
+		}
+	}
+	var rest []string
+	for k := range pm {
+		if !seen[k] {
+			rest = append(rest, k)
+		}
+	}
+	sort.Strings(rest)
+	order = append(order, rest...)
+	b.WriteByte('{')
+	for i, k := range order {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		kb, _ := json.Marshal(k)
+		b.Write(kb)
+		b.WriteByte(':')
+		if err := writeSchema(b, pm[k]); err != nil {
+			return err
+		}
+	}
+	b.WriteByte('}')
+	return nil
 }
 
 // fiveGenModel matches Claude 5.x ids (claude-haiku-5-5, claude-opus-5,
 // claude-fable-5-2) and not 4.x ids ending in -5, such as claude-haiku-4-5.
 var fiveGenModel = regexp.MustCompile(`^claude-[a-z]+-5(-|$)`)
 
-// thinksByDefault reports Claude 5.x models other than Haiku, which reject a
-// forced tool_choice and spend output tokens on adaptive thinking.
-func thinksByDefault(model string) bool {
-	return fiveGenModel.MatchString(model) && !strings.HasPrefix(model, "claude-haiku-")
-}
-
 // maxTokensFor is 1024 scaled for the 5.x tokenizer (about 1.3x the tokens
-// for the same text), plus 4096 of thinking headroom where thinking is on.
+// for the same text), plus 4096 of headroom for the adaptive thinking 5.x
+// models do by default.
 func maxTokensFor(model string) int {
-	switch {
-	case thinksByDefault(model):
+	if fiveGenModel.MatchString(model) {
 		return 1024*13/10 + 1 + 4096
-	case fiveGenModel.MatchString(model):
-		return 1024*13/10 + 1
-	default:
-		return 1024
 	}
+	return 1024
 }
 
-// extractTerm pulls the raw completion from a Messages API response body. For a
-// confined cell it returns the forced tool call's input as JSON (Grammar parses
-// that); otherwise it concatenates text blocks. A refusal or shape mismatch
-// yields "" so the cell falls outside its language and the machine fails safe.
-func extractTerm(respBody []byte, confined bool, toolName string) string {
+// extractTerm pulls the raw completion from a Messages API response body: the
+// concatenated text blocks, which for a confined cell is the structured-output
+// JSON (Grammar parses that). A refusal, or a confined reply cut off at
+// max_tokens (incomplete JSON), yields "" so the cell falls outside its
+// language and the machine fails safe.
+func extractTerm(respBody []byte, confined bool) string {
 	var out anthropicResponse
 	if json.Unmarshal(respBody, &out) != nil || out.StopReason == "refusal" {
 		return ""
 	}
-	if confined {
-		for _, b := range out.Content {
-			if b.Type == "tool_use" && b.Name == toolName && len(b.Input) > 0 {
-				return string(b.Input)
-			}
-		}
+	if confined && out.StopReason == "max_tokens" {
 		return ""
 	}
 	var text string
@@ -232,19 +363,23 @@ func extractTerm(respBody []byte, confined bool, toolName string) string {
 // Anthropic Messages API wire types (the subset stull uses). No
 // temperature/top_p/budget_tokens are sent — all 400 on Opus 4.8 and later.
 // Thinking is never configured: 4.x models default to off, and 5.x models
-// other than Haiku think adaptively at the low effort set above.
+// think adaptively at the low effort set above.
 type anthropicRequest struct {
-	Model        string               `json:"model"`
-	MaxTokens    int                  `json:"max_tokens"`
-	System       []systemBlock        `json:"system,omitempty"`
-	Messages     []anthropicMessage   `json:"messages"`
-	Tools        []anthropicTool      `json:"tools,omitempty"`
-	ToolChoice   *anthropicToolChoice `json:"tool_choice,omitempty"`
-	OutputConfig *outputConfig        `json:"output_config,omitempty"`
+	Model        string             `json:"model"`
+	MaxTokens    int                `json:"max_tokens"`
+	System       []systemBlock      `json:"system,omitempty"`
+	Messages     []anthropicMessage `json:"messages"`
+	OutputConfig *outputConfig      `json:"output_config,omitempty"`
 }
 
 type outputConfig struct {
-	Effort string `json:"effort"`
+	Effort string        `json:"effort,omitempty"`
+	Format *outputFormat `json:"format,omitempty"`
+}
+
+type outputFormat struct {
+	Type   string          `json:"type"` // "json_schema"
+	Schema json.RawMessage `json:"schema"`
 }
 
 type systemBlock struct {
@@ -263,25 +398,10 @@ type anthropicMessage struct {
 	Content string `json:"content"`
 }
 
-type anthropicTool struct {
-	Name         string         `json:"name"`
-	Description  string         `json:"description"`
-	InputSchema  map[string]any `json:"input_schema"`
-	Strict       bool           `json:"strict,omitempty"`
-	CacheControl *cacheControl  `json:"cache_control,omitempty"`
-}
-
-type anthropicToolChoice struct {
-	Type string `json:"type"`
-	Name string `json:"name,omitempty"`
-}
-
 type anthropicResponse struct {
 	StopReason string `json:"stop_reason"`
 	Content    []struct {
-		Type  string          `json:"type"`
-		Text  string          `json:"text"`
-		Name  string          `json:"name"`
-		Input json.RawMessage `json:"input"`
+		Type string `json:"type"`
+		Text string `json:"text"`
 	} `json:"content"`
 }

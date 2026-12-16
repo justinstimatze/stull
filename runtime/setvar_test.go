@@ -59,8 +59,8 @@ func TestTranscriptGuardAndVarAccumulation(t *testing.T) {
 	}
 }
 
-// The 1h cache TTL keeps the frozen instruction (and a confined cell's schema)
-// warm across hook fires minutes apart, instead of re-billing every fire.
+// The 1h cache TTL keeps the frozen instruction warm across hook fires minutes
+// apart, instead of re-billing every fire.
 func TestBuildRequestWarmCache(t *testing.T) {
 	c := spec.NewConfinedCell("assess", "claude-sonnet-4-6", "judge it",
 		map[string]any{"type": "object", "additionalProperties": false,
@@ -72,7 +72,7 @@ func TestBuildRequestWarmCache(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := string(body)
-	if strings.Count(s, `"ttl":"1h"`) != 2 {
-		t.Fatalf("expected 1h cache_control on both the system block and the tool schema, got: %s", s)
+	if strings.Count(s, `"ttl":"1h"`) != 1 {
+		t.Fatalf("expected 1h cache_control on the system block, got: %s", s)
 	}
 }
