@@ -11,6 +11,14 @@ project has not yet cut a tagged release, so everything lives under
 ## [Unreleased]
 
 ### Added
+- **Mistral Vibe target.** `--target vibe` on `compile`, `install` and `run`
+  writes a fenced block of `[[hooks]]` into `.vibe/hooks.toml` (or
+  `~/.vibe/hooks.toml` with `--global`) and decodes Vibe's native hook payloads,
+  golden-tested against captures from a live `vibe` 3.1.5 run. Vibe's
+  `pre_agent` gives a gating `UserPromptSubmit` and its `post_agent` deny gives
+  the `Stop` loop; a `deny-add-all` install refused `git add -A` in a live
+  headless run. This replaces the planned ACP proxy: Vibe now has hooks of its
+  own.
 - **Standalone `Cell` — stull's second entry point.** A `spec.Cell` is usable as
   a fenced-oracle library *without* a machine or the runtime: `NewConfinedCell`,
   drive the model yourself, hand the completion to `Cell.Check`, trust only a
@@ -48,6 +56,16 @@ project has not yet cut a tagged release, so everything lives under
   breakpoint on the frozen instruction and, for confined cells, the tool schema,
   so per-session-stable blocks stay warm across hooks that fire minutes apart.
 - `Output.Vars` so a `sim` trace narrates each memory write.
+
+### Changed
+- **Confined cells use structured output.** `AnthropicModel` sends a confined
+  cell's schema as `output_config.format` on every model, instead of a forced
+  strict tool call (which Sonnet, Opus and Fable 5.x reject) and the 5.x
+  ask-in-the-prompt fallback. The schema is closed, stripped of unsupported
+  bounds and written in `required` order before it is sent; a schema without
+  `additionalProperties: false` previously drew a 400 on every fire and the cell
+  silently took its fail-safe path. A confined reply cut off at `max_tokens` now
+  yields an empty term.
 
 ### Changed (footguns made inexpressible)
 - **Raw oracle output is no longer reachable from control flow.** `CellResult`

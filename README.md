@@ -1,10 +1,14 @@
 # stull
 
-**The easy way to build Claude Code hook meshes that an agent won't fumble.** You
-wire LLM judgment and deterministic code checks into a little state machine; stull
-compiles it to the `settings.json` hooks that run it — and won't compile one
-that's unsafe (injects on a trigger that can't, loops forever, or branches on the
-model's raw output).
+**Write a hook mesh once and run it under Claude Code, the Antigravity CLI or
+Mistral Vibe.** You wire LLM judgment and deterministic code checks into a little
+state machine. Each LLM call is a fenced *cell*: its answer is confined to a
+schema and checked before any guard can branch on it. A static checker refuses an
+unsafe machine (one that injects on a trigger that can't, loops forever, or
+branches on the model's raw output), and stull compiles a sound one to each
+harness's own hook config: `settings.json`, `.agents/hooks.json` or
+`.vibe/hooks.toml`. Where a harness cannot carry out an effect, compile says so
+before you install. See [Harnesses](#harnesses).
 
 Take the loop everyone ends up hand-rolling — *after Claude stops, make it prove
 the task is actually done, and push it to keep going if not:*
@@ -203,6 +207,13 @@ the case for a guarded `Block` over a permission prompt, a reminder, or
 | fail-open dispatcher, calibration tap | hindcast (`Guard`, bounded logging) |
 | the `Stop`-loop clock + `Fuel` bound | Ralph Wiggum loop, made total |
 | whole-mesh observation | disler multi-agent-observability (star tap) |
+| one hook config for several harnesses | [agent-hook-schemas](https://github.com/mherod/agent-hook-schemas) (Zod schemas for six harnesses' hook payloads), Vibe's own import of Claude Code plugin hooks |
+
+Two neighbours cover part of the ground. Cross-harness hook tools map payloads
+and configs between agents, but none of those found runs an LLM step inside the
+hook or checks a mesh before install. Claude Code's in-process plugin hooks can
+now call a model with a schema and keep state, with no API key; that covers
+LLM-judged hooks for Claude Code alone, without a checker.
 
 ## Layout
 
@@ -210,7 +221,7 @@ the case for a guarded `Block` over a permission prompt, a reminder, or
 spec/      the statechart language (pure data + deterministic predicates)
 check/     the static checker — makes unsafe meshes inexpressible
 runtime/   the generic hook dispatcher (fail-open, total)
-compile/   machine -> settings.json hooks fragment
+compile/   machine -> settings.json, .agents/hooks.json or .vibe/hooks.toml
 sim/       deterministic simulator (scripted oracle, no model call)
 registry/  name -> machine, for the CLI
 examples/  reviewloop:  a worked Stop-loop, oracle-gated      (stull sim review-loop)
@@ -256,6 +267,32 @@ scenario "converges"
   Stop      loop   loop   3->2  block   exit2: Task not yet complete — continue ...
   Stop      loop   done   2->1  inject  ctx: Verified: the task is complete.
 ```
+
+## Harnesses
+
+One machine compiles to each harness with `--target`. Every harness payload is
+decoded onto Claude Code's event shape, and tool names onto Claude's (`Write`,
+`Read`, `Edit`, `Bash`), so a guard such as `ToolIs("Write")` holds on all
+three. The decoders are golden-tested against payloads captured from live runs
+(`runtime/testdata/<target>/`).
+
+```bash
+stull install deny-add-all --project --target antigravity   # .agents/hooks.json
+stull install deny-add-all --project --target vibe          # .vibe/hooks.toml
+```
+
+| | Claude Code | Antigravity (`agy`) | Mistral Vibe |
+|---|---|---|---|
+| Events | all six | SessionStart, PreToolUse, PostToolUse, Stop, model call pre/post | all six, model call pre/post |
+| `Block` works on | PreToolUse, UserPromptSubmit, Stop | PreToolUse | PreToolUse, UserPromptSubmit, Stop, SubagentStop, model call pre/post |
+| `Inject` reaches the model on | SessionStart, UserPromptSubmit, PostToolUse, Stop, SubagentStop | SessionStart, model call pre | SessionStart, UserPromptSubmit, PostToolUse |
+| Transcript reads | `transcript_path` file | `transcriptPath` file | none: Vibe passes a session folder, so a transcript read is empty |
+
+`compile` and `install` warn on every effect the target would drop and on every
+guard that reads a tool outside the mapped set. A trigger the target has no event
+for is an error. Vibe loads a project's `.vibe/hooks.toml` only in a trusted
+folder; `--global` writes `~/.vibe/hooks.toml` instead. Codex, Gemini CLI, Cursor
+and Copilot have hook systems of the same shape and no target yet.
 
 ## Use it in your own project
 
@@ -353,13 +390,16 @@ or `sim` catches the misuse), but knowing them up front saves a round-trip:
   cacheable size); the hook context the cell declares via `Reading(...)` —
   `NeedTranscript` (read from `transcript_path`, tail-bounded), `NeedEvent`,
   `NeedPrompt` — is the **user** turn. A `spec.NewConfinedCell(..., schema, ...)`
-  is confined at generation time: a forced strict tool call over `schema`, so the
-  model *can only* emit a value in `L`, with `Grammar` as the parse-time backstop.
-  Honest remaining edges: unconfined cells (`NewCell`) rely on `Grammar` alone;
-  `strict` schemas are limited to the supported subset (objects +
-  `additionalProperties:false`; no min/max, recursion); the transcript is
-  tail-bounded for recency, which forgoes prefix caching of the transcript; and
-  thinking is off (fine for a hot-path classifier, could be per-cell later).
+  is confined at generation time with structured output (`output_config.format`)
+  over `schema`, so the model *can only* emit a value in `L`, with `Grammar` as the
+  parse-time backstop. The schema is sent closed (`additionalProperties: false` on
+  every object), with the bounds structured outputs rejects (min/max, lengths)
+  removed. Each object lists its `required` properties first, because the model
+  writes fields in the sequence the schema gives them. Honest remaining edges: unconfined cells
+  (`NewCell`) rely on `Grammar` alone; removed bounds are enforced only by
+  `Grammar`/`Safety`; the transcript is tail-bounded for recency, so its
+  prefix is never cached; and Claude 5.x models think adaptively at low
+  effort, with 4.x models not thinking.
 - **`Emit` writes a local inbox, not a live bus.** `runtime.WriteInbox` delivers
   each emitted message as an atomic JSON file under `{dir}/{target}/`
   (`cmd/stull run` uses `$STULL_INBOX_DIR` or `~/.cache/stull/inbox`, fail-open,
