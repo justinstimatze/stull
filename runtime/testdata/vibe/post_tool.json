@@ -1,0 +1,22 @@
+{
+  "cwd": "/work/project",
+  "duration_ms": 186,
+  "hook_event_name": "post_tool",
+  "parent_session_id": null,
+  "session_id": "e98f068f-a6fb-a286-28b8-24388c2b957a",
+  "tool_call_id": "4n60xtzSe",
+  "tool_error": null,
+  "tool_input": {
+    "content": "hello",
+    "file_path": "/work/project/a.txt"
+  },
+  "tool_name": "file_system.write_file",
+  "tool_output": {
+    "bytes_written": 5,
+    "file_existed": false,
+    "path": "/work/project/a.txt"
+  },
+  "tool_output_text": "bytes_written: 5\nfile_existed: False\npath: /work/project/a.txt",
+  "tool_status": "success",
+  "transcript_path": "/home/user/.vibe/logs/session/unified/e98f068f-a6fb-a286-28b8-24388c2b957a"
+}

@@ -1,0 +1,29 @@
+{
+  "agent_name": "default",
+  "cwd": "/work/project",
+  "finish_reason": "tool_call",
+  "hook_event_name": "post_llm",
+  "parent_session_id": null,
+  "response_text": "I'll create `a.txt` with \"hello\" in the scratchpad, then read it back.",
+  "session_id": "e98f068f-a6fb-a286-28b8-24388c2b957a",
+  "tool_calls": [
+    {
+      "tool_call_id": "4n60xtzSe",
+      "tool_input": {
+        "content": "hello",
+        "file_path": "/work/project/a.txt"
+      },
+      "tool_name": "file_system.write_file"
+    }
+  ],
+  "transcript_path": "/home/user/.vibe/logs/session/unified/e98f068f-a6fb-a286-28b8-24388c2b957a",
+  "turn_id": "turn-c4bf5d9e809afea9b02eec5e707fe9d4",
+  "usage": {
+    "cache_write_tokens": 0,
+    "cached_input_tokens": 8192,
+    "input_tokens": 8349,
+    "output_tokens": 228,
+    "reasoning_tokens": 133,
+    "total_tokens": 8577
+  }
+}

@@ -21,6 +21,7 @@ type Target string
 const (
 	Claude      Target = "claude"
 	Antigravity Target = "antigravity"
+	Vibe        Target = "vibe"
 )
 
 // ParseTarget accepts a --target value. The empty string is Claude, so every
@@ -31,6 +32,8 @@ func ParseTarget(s string) (Target, bool) {
 		return Claude, true
 	case Antigravity:
 		return Antigravity, true
+	case Vibe:
+		return Vibe, true
 	}
 	return "", false
 }
@@ -121,6 +124,8 @@ func (t Target) Decode(raw map[string]any) (map[string]any, error) {
 		return raw, nil
 	case Antigravity:
 		return decodeAntigravity(raw)
+	case Vibe:
+		return decodeVibe(raw)
 	}
 	return nil, fmt.Errorf("unknown target %q", t)
 }
@@ -176,6 +181,8 @@ func (t Target) Encode(trigger spec.Trigger, out Output, stdout, stderr io.Write
 	switch t {
 	case Antigravity:
 		return encodeAntigravity(trigger, out, stdout, stderr)
+	case Vibe:
+		return encodeVibe(trigger, out, stdout, stderr)
 	default:
 		return encodeClaude(trigger, out, stdout, stderr)
 	}

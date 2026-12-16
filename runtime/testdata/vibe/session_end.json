@@ -1,0 +1,8 @@
+{
+  "cwd": "/work/project",
+  "hook_event_name": "session_end",
+  "parent_session_id": null,
+  "reason": "exit",
+  "session_id": "e98f068f-a6fb-a286-28b8-24388c2b957a",
+  "transcript_path": "/home/user/.vibe/logs/session/unified/e98f068f-a6fb-a286-28b8-24388c2b957a"
+}

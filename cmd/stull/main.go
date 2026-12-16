@@ -4,8 +4,8 @@
 //
 //	stull check   <machine>           # static soundness report
 //	stull explain <machine> [--json]  # the machine's shape + soundness
-//	stull compile <machine> [binary] [--target antigravity]  # emit the hooks fragment
-//	stull install <machine> [binary] [--target antigravity]  # merge into settings.json or hooks.json
+//	stull compile <machine> [binary] [--target antigravity|vibe]  # emit the hooks fragment
+//	stull install <machine> [binary] [--target antigravity|vibe]  # merge into settings.json, hooks.json or hooks.toml
 //	stull sim     <machine>           # run the machine's demo scenarios
 //	stull run --machine <machine>     # hook dispatcher (reads a hook event on stdin)
 //
@@ -103,9 +103,9 @@ func usage() {
 	fmt.Fprintf(os.Stderr, "stull: a guarded statechart compiled to a Claude Code hook mesh\n\n")
 	fmt.Fprintf(os.Stderr, "  stull check   <machine>\n")
 	fmt.Fprintf(os.Stderr, "  stull explain <machine> [--json]            (the machine's shape + soundness)\n")
-	fmt.Fprintf(os.Stderr, "  stull compile <machine> [binary-path] [--target claude|antigravity]\n")
-	fmt.Fprintf(os.Stderr, "                                              (settings.json hooks, or .agents/hooks.json)\n")
-	fmt.Fprintf(os.Stderr, "  stull install <machine> [binary] [--global|--project] [--write] [--target antigravity]\n")
+	fmt.Fprintf(os.Stderr, "  stull compile <machine> [binary-path] [--target claude|antigravity|vibe]\n")
+	fmt.Fprintf(os.Stderr, "                                              (settings.json hooks, .agents/hooks.json or .vibe/hooks.toml)\n")
+	fmt.Fprintf(os.Stderr, "  stull install <machine> [binary] [--global|--project] [--write] [--target antigravity|vibe]\n")
 	fmt.Fprintf(os.Stderr, "  stull sim     <machine>\n")
 	fmt.Fprintf(os.Stderr, "  stull run --machine <machine>   (reads a hook event on stdin; STULL_TRACE=1 to trace)\n")
 	fmt.Fprintf(os.Stderr, "  stull version\n\n")
@@ -168,13 +168,23 @@ func cmdCompile(args []string) int {
 	}
 	target, ok := runtime.ParseTarget(targetArg)
 	if !ok {
-		fmt.Fprintf(os.Stderr, "stull compile: unknown --target %q (have: claude, antigravity)\n", targetArg)
+		fmt.Fprintf(os.Stderr, "stull compile: unknown --target %q (have: claude, antigravity, vibe)\n", targetArg)
 		return 2
 	}
 	m := lookup(pos[0]).Machine()
 	binary := "stull"
 	if len(pos) > 1 {
 		binary = pos[1]
+	}
+	if target == runtime.Vibe {
+		out, warns, err := compile.VibeTOML(m, binary)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		printWarnings(append(check.Inspect(m).Warnings, warns...))
+		fmt.Print(out)
+		return 0
 	}
 	if target == runtime.Antigravity {
 		out, warns, err := compile.AntigravityJSON(m, binary)
@@ -241,7 +251,7 @@ func cmdRun(args []string) int {
 	target, ok := runtime.ParseTarget(targetArg)
 	if !ok {
 		// Same posture as an unknown machine: say so, never block.
-		fmt.Fprintf(os.Stderr, "stull run: unknown --target %q (have: claude, antigravity)\n", targetArg)
+		fmt.Fprintf(os.Stderr, "stull run: unknown --target %q (have: claude, antigravity, vibe)\n", targetArg)
 		return 0
 	}
 	e, ok := registry.Get(name)
@@ -366,7 +376,7 @@ func cmdInstall(args []string) int {
 	}
 	harness, ok := runtime.ParseTarget(targetArg)
 	if !ok {
-		fmt.Fprintf(os.Stderr, "stull install: unknown --target %q (have: claude, antigravity)\n", targetArg)
+		fmt.Fprintf(os.Stderr, "stull install: unknown --target %q (have: claude, antigravity, vibe)\n", targetArg)
 		return 2
 	}
 	m := lookup(pos[0]).Machine()
@@ -376,6 +386,9 @@ func cmdInstall(args []string) int {
 	}
 	if harness == runtime.Antigravity {
 		return installAntigravity(m, binary, scope, write)
+	}
+	if harness == runtime.Vibe {
+		return installVibe(m, binary, scope, write)
 	}
 
 	target, err := settingsPath(scope)
@@ -460,6 +473,47 @@ func installAntigravity(m spec.Machine, binary, scope string, write bool) int {
 		return 0
 	}
 	if err := writeSettings(target, b); err != nil {
+		fmt.Fprintf(os.Stderr, "stull install: write failed: %v\n", err)
+		return 1
+	}
+	fmt.Fprintf(os.Stderr, "installed %s into %s; backup at %s.bak\n", m.Name, target, target)
+	return 0
+}
+
+// installVibe is cmdInstall for Vibe's hooks.toml: the project file is
+// .vibe/hooks.toml (Vibe loads it only in a trusted folder), the global one
+// ~/.vibe/hooks.toml. Only the block between the machine's markers is written.
+func installVibe(m spec.Machine, binary, scope string, write bool) int {
+	target := filepath.Join(".vibe", "hooks.toml")
+	if scope != "project" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		target = filepath.Join(home, ".vibe", "hooks.toml")
+	}
+	existing, err := os.ReadFile(target)
+	if err != nil && !os.IsNotExist(err) {
+		fmt.Fprintf(os.Stderr, "stull install: cannot read %s: %v\n", target, err)
+		return 1
+	}
+	merged, changed, warns, err := compile.MergeVibe(string(existing), m, binary)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	printWarnings(append(check.Inspect(m).Warnings, warns...))
+	switch {
+	case !changed:
+		fmt.Fprintf(os.Stderr, "%s already installed in %s — nothing to do.\n", m.Name, target)
+		return 0
+	case !write:
+		fmt.Fprintf(os.Stderr, "would write the stull %s block in %s; re-run with --write to apply. (dry run)\n", m.Name, target)
+		fmt.Print(merged)
+		return 0
+	}
+	if err := writeSettings(target, []byte(merged)); err != nil {
 		fmt.Fprintf(os.Stderr, "stull install: write failed: %v\n", err)
 		return 1
 	}

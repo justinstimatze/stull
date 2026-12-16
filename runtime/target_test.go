@@ -25,7 +25,7 @@ func loadAntigravity(t *testing.T, name string) map[string]any {
 }
 
 func TestParseTarget(t *testing.T) {
-	for in, want := range map[string]Target{"": Claude, "claude": Claude, "antigravity": Antigravity} {
+	for in, want := range map[string]Target{"": Claude, "claude": Claude, "antigravity": Antigravity, "vibe": Vibe} {
 		if got, ok := ParseTarget(in); !ok || got != want {
 			t.Errorf("ParseTarget(%q) = %q, %v; want %q", in, got, ok, want)
 		}
