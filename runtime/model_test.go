@@ -156,7 +156,7 @@ func TestExtractTerm(t *testing.T) {
 func TestBuildRequestFiveGen(t *testing.T) {
 	g, s := grammarSafe()
 	schema := map[string]any{"type": "object", "additionalProperties": false}
-	for _, model := range []string{"claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5"} {
+	for _, model := range []string{"claude-sonnet-5-6", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5"} {
 		var req map[string]any
 		body, err := buildRequest(spec.NewConfinedCell("act", model, "do it", schema, g, s), "")
 		if err != nil {
