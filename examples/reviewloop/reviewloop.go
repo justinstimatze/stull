@@ -20,7 +20,7 @@ import (
 // a cell's term denotes something the machine will *do*.
 var assess = spec.NewCell(
 	"assess",
-	"claude-sonnet-5-5",
+	"claude-sonnet-5-6",
 	"Read the transcript. Output exactly one word — 'complete' if the user's "+
 		"stated task is fully done, otherwise 'incomplete'.",
 	func(raw string) (string, bool) { // Grammar: membership in L

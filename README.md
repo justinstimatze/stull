@@ -329,7 +329,7 @@ to depend on.
 ## Defining a machine
 
 ```go
-assess := spec.NewCell("assess", "claude-sonnet-5-5",
+assess := spec.NewCell("assess", "claude-sonnet-5-6",
     "Output exactly 'complete' or 'incomplete'.",
     func(raw string) (string, bool) {        // Grammar: membership in L
         v := strings.ToLower(strings.TrimSpace(raw))
